@@ -5,6 +5,38 @@
 :- use_module(tarea_24422208_HaroMedina).
 :- use_module(agente_24422208_HaroMedina).
 
+% Roles de agente. Solo el orquestador puede supervisar.
+roles([orquestador, analista, comunicador, ejecutor, generico]).
+rol(R) :- roles(Rs), member(R, Rs).
+% Estados de un agente y de una tarea
+estadosAgente([disponible, ocupado, agotado]).
+estadosTarea([pendiente, asignada, completada, fallida]).
+% Constantes de la plataforma
+umbralCalidad(20).       % bajo este valor la respuesta es insatisfactoria
+complejidadMaxima(20).   % sobre este valor una tarea se planifica en subtareas
+costoDelegacion(2).      % tokens que gasta el agente que delega
+% Generador pseudoaleatorio puro: relaciona cada Xn con un único Xn1
+randomPuro(Xn, Xn1) :- Xn1 is (Xn * 1103515245 + 12345) mod 2147483648.
+% Calidad de una respuesta: entero entre 0 y 99.
+% Simula que un LLM a veces responde mal.
+% Intento es 1 en la ejecución y 2 en la reflexión.
+% Con esta fórmula, la reflexión también puede dejar la tarea fallida.
+calidad(Seed, IdTarea, Ciclo, Intento, Q) :-
+    X is Seed * (IdTarea + 2 * Ciclo + Intento) + IdTarea,
+    randomPuro(X, R),
+    Q is (R // 65536) mod 100.
+
+
+
+
+
+
+
+
+
+
+
+
 % RF05 TDA Plataforma
 % Descripción: Relaciona agentes,tareas,máximo de ciclos y semillas con la plataforma. Las tareas quedan en la cola, y la plataforma guarda el ciclo actual y el historial.
 % Dom: Agentes(lista de agentes) X Tareas(lista de tareas) X MaxCiclos(int mayor que 0) X Seed(int mayor que 0) 
@@ -559,6 +591,69 @@ asignarTarea(Plataforma,IdTarea,PlataformaSalida):-
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Pendiente
 
+ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+
+    % Se verifica si la tarea existe o si está asignada
+    buscarTarea(IdTarea,ColaActual,Tarea),
+    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAsignado,_],
+
+    buscarAgente(IdAsignado,Agentes,Asignado),
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensActuales,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,Memoria],
+
+    % Se elige la herramienta
+    elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
+
+    % Se calcula el costo
+    length(Memoria,LargoMemoria),
+    herramientaCosto(HerramientaElegida,CostoHerramienta),
+
+    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria.
+
+
+
+
+% Para RF11
+
+% Descripcion: Se elige una herramienta de la lista de herramientas de un agente, distinguiendo el caso cuando el rol del agente es genérico.
+% Dom: Herramientas(lista herramientas) X HerramientaBuscada(string) X Rol(átomo de roles)
+% Rec: HerramientaElegida(herramienta)
+% Estrategia: Backtracking.
+
+% elegirHerramienta(Herramientas,HerramientaBuscada,Rol,HerramientaElegida)
+% Caso 1 Rol generico
+elegirHerramienta([HerramientaElegida | _ ],_,generico,HerramientaElegida).
+
+% Caso 2 Rol cualquiera
+elegirHerramienta(Herramientas,HerramientaBuscada,Rol,HerramientaElegida):-
+    Rol \= generico,
+    string_lower(HerramientaBuscada,HerramientaBuscada2),
+    member(HerramientaElegida,Herramientas),
+    HerramientaElegida = [NombreHerramienta | _ ],
+    string_lower(NombreHerramienta,NombreHerramienta2),
+    HerramientaBuscada2 == NombreHerramienta2.
+
+% Nota para informe, se aprovechó el doble uso que tiene member
+
+% Descripcion: Se elige la entrada dependiendo de si corresponde a los datos de una tarea o al resultado de otra tarea.
+% Dom: Datos(término) X Cola(lista de tareas)
+% Rec: Entrada(término)
+% Estrategia: No aplica.
+
+% Caso 1 La entrada son el resultado de otra tarea
+elegirEntrada(resultado(Id),Cola,Entrada):-
+    buscarTarea(Id,Cola,Tarea),
+    tareaResultado(Tarea,Entrada).
+
+% Caso 2 La entrada son los datos de la tarea
+elegirEntrada(Datos,_,Datos):-
+    Datos \= resultado(_).
+
+
+
+
 % RF12 Reflexión sobre una tarea
 % Descripción: Relaciona la plataforma con otra en que el agente de la tarea IdTarea, fallida por calidad, la reintentó y pagó de nuevo
 % Dom: Plataforma(plataforma) X IdTarea(int)
@@ -575,12 +670,68 @@ delegarTarea(Plataforma,IdTarea,IdSubordinado,PlataformaSalida):-
     Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
     
     % Verificación de condiciones
+
+    % Se verifica si la tarea existe o si está asignada
     buscarTarea(IdTarea,ColaActual,Tarea),
     tareaEstado(Tarea,asignada),
     tareaAgente(Tarea,IdAsignado),
 
+    % Se verifica si IdSubordinado es subordinado directo del agente asignado
     buscarAgente(IdAsignado,Agentes,Asignado),
-    buscarAgente(IdSubordinado,Agentes,Subordinado).
+    buscarAgente(IdSubordinado,Agentes,Subordinado),
+
+    agenteSubordinados(Asignado,ListaSubordinados),
+    member(IdSubordinado,ListaSubordinados),
+
+    % Se verifica que el que delega tenga tokens suficientes para el costo de delegacion
+    agenteTokensActuales(Asignado,TokensActuales),
+    costoDelegacion(Costo),
+    TokensActuales >= Costo,
+
+    % Se verifica que el subordinado esté disponible y tenga una herramienta utilizable
+    agenteEstado(Subordinado,disponible),
+    agenteTokensActuales(Subordinado,TokensSubordinado),
+    TokensSubordinado > 0,
+
+    tareaHerramienta(Tarea,HerramientaBuscada),
+    tieneHerramientas(HerramientaBuscada,Subordinado),
+
+    NuevosTokensActuales is TokensActuales - Costo,
+
+    % Actualizamos la tarea, el agente asignado y el subordinado
+    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,_,ResultadoTarea],
+    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdSubordinado,ResultadoTarea],
+
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HeramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
+    determinarEstado(NuevosTokensActuales,NuevoEstado),
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HeramientasAsignado,TokensInicialesAsignado,NuevosTokensActuales,VentanaAsignado,NuevoEstado,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
+    
+
+
+    Subordinado = [IdSubordinado,NombreSubordinado,RolSubordinado,HerramientasSubordinado,TokensIniciales,TokensSubordinado,VentanaSubordinado,_,SupervisorSubordinado,Subordinados2,MemoriaSubordinados],  
+    SubordinadoNuevo = [IdSubordinado,NombreSubordinado,RolSubordinado,HerramientasSubordinado,TokensIniciales,TokensSubordinado,VentanaSubordinado,ocupado,SupervisorSubordinado,Subordinados2,MemoriaSubordinados],
+    
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,Agentes2),
+    reemplazarElemento(Subordinado,SubordinadoNuevo,Agentes2,AgentesNuevos),
+
+    % Se actualiza el historial
+    format(string(NuevoEvento), "ciclo ~w: tarea ~w delegada de ~w a ~w",[CicloActual,IdTarea,NombreAsignado,NombreSubordinado]),
+    append(Historial,[NuevoEvento],HistorialNuevo),
+
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+% Para RF13
+% Descripción: Determina el estado de un agente según sus tokens restantes
+% Dom: Tokens(int)
+% Rec: Estado(átomo)
+% Estrategia: No aplica.
+determinarEstado(0,agotado).
+
+determinarEstado(Tokens,disponible):-
+    Tokens > 0.
+
 
 
 
