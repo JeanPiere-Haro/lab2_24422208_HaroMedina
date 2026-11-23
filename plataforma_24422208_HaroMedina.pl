@@ -612,7 +612,7 @@ ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
 
     Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria.
 
-
+ 
 
 
 % Para RF11
@@ -734,9 +734,41 @@ determinarEstado(Tokens,disponible):-
 
 
 
+% Descripcion
+
+% Caso 1 : No alcanzan los tokens
+determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"sin presupuesto",TokensActuales,agotado,Memoria,EventoNuevo]):-
+    Plataforma = [_,_,_,_, CicloActual,_],
+    Tarea = [IdTarea | _ ],
+    Asignado = [_,_,_,_,_,TokensActuales,_,_,_,_,Memoria],
+    
+    % Se verifica que los tokens no alcancen
+    TokensActuales < Costo,
+
+    % Evento nuevo a agregar al historial
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w fallida (sin presupuesto)",[CicloActual,IdTarea]).
+
+% Caso 2 : Los tokens alcanzan pero la calidad es menor que el umbral
+determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"resultado insatisfactorio",TokensNuevos,EstadoNuevo,Memoria,EventoNuevo]):-
+    Plataforma = [_,_,_,Seed, CicloActual,_],
+    Tarea = [IdTarea | _ ],
+    Asignado = [_,_,_,_,_,TokensActuales,_,_,_,_,Memoria],
+    
+    % Se verifica que los tokens alcanzan pero la calidad es menor que el umbral
+    TokensActuales >= Costo,
+    TokensNuevos is TokensActuales - Costo,
+    calidad(Seed,IdTarea,CicloActual,1,Q),
+    umbralCalidad(U),
+    Q < U,
+    determinarEstado(TokensNuevos,EstadoNuevo),
+
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w fallida (resultado insatisfactorio)",[CicloActual,IdTarea]).
 
 
 
+
+% Nota para informe, para determinar el resultado segun los tokens y la calidad, se decidió hacer un predicado auxiliar con 3 casos, además se aprovechó la estructura para facilitar la modificación del historial a diferencia de los RF anteriores.
+% Nota para informe, Para evitar manejar muchos parametros de entrada en el predicado auxiliar y en la salida, se decidió que la salida fuese una lista de argumentos, entre los que se encuentran los necesarios para modificar la plataforma. Aún asi, quizá no es la forma más eficiente de realizarlo y muy posiblemente existe una mejor alternativa, lo considero como dificultad.
 
 
 
