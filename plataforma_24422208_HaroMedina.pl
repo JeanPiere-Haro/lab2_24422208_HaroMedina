@@ -353,7 +353,7 @@ calcularTokensGastados(Agente,Acumulador,AcumuladorNuevo):-
     agenteTokensActuales(Agente,TokensActuales),
     agenteTokensIniciales(Agente,TokensIniciales),
 
-    TokensGastadods is TokensIniciales - TokensActuales,
+    TokensGastados is TokensIniciales - TokensActuales,
     AcumuladorNuevo is Acumulador + TokensGastados.
 
 % Descripción: Convierte la lista de eventos del historial a un string
@@ -393,7 +393,7 @@ tareasString([Tarea | Resto],Acumulador,StringFinal):-
 agentesString([],StringFinal,StringFinal).
 
 agentesString([Agente | Resto],Acumulador,StringFinal):-
-    Agente = [Id,Nombre,Rol,Herramientas,TokensIniciales,TokensActuales,Ventana,Estado,Supervisor,Subordinados,Memoria],
+    Agente = [Id,Nombre,Rol,_,TokensIniciales,TokensActuales,Ventana,Estado,Supervisor,Subordinados,Memoria],
 
     format(string(EventoString),"-Agente ~w : ~w | Rol: ~w | Estado: ~w | TokensActuales Sobre Iniciales: ~w/~w | Ventana: ~w | Supervisor: ~w | Subordinados: ~w | Memoria: ~w\n",[Id,Nombre,Rol,Estado,TokensActuales,TokensIniciales,Ventana,Supervisor,Subordinados,Memoria]),
 
@@ -601,7 +601,7 @@ ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
     Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAsignado,_],
 
     buscarAgente(IdAsignado,Agentes,Asignado),
-    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensActuales,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,Memoria],
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,Memoria],
 
     % Se elige la herramienta
     elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
@@ -610,10 +610,28 @@ ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
     length(Memoria,LargoMemoria),
     herramientaCosto(HerramientaElegida,CostoHerramienta),
 
-    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria.
+    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria,
+
+    determinarResultado(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,Resultado),
+
+    Resultado = [EstadoNuevoTarea,ResultadoNuevo,TokensNuevos,EstadoNuevoAgente,MemoriaNueva,EventoNuevo],
+
+    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,EstadoNuevoTarea,IdAsignado,ResultadoNuevo],
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+    
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensNuevos,VentanaAsignado,EstadoNuevoAgente,SupervisorAsignado,SubordinadosAsignado,MemoriaNueva],
+    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,AgentesNuevos),
+
+    append(Historial,[EventoNuevo],HistorialNuevo),
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+
+
 
  
-
+% Dom: Plataforma(plataforma) X Tarea(tarea) X Asignado(agente) X HerramientaElegida(herramienta) X Costo(int)
+% Rec: Resultado(lista con EstadoTarea,Resultado,TokensNuevos,EstadoNuevo,MemoriaNueva,EventoNuevo)
 
 % Para RF11
 
@@ -639,7 +657,7 @@ elegirHerramienta(Herramientas,HerramientaBuscada,Rol,HerramientaElegida):-
 
 % Descripcion: Se elige la entrada dependiendo de si corresponde a los datos de una tarea o al resultado de otra tarea.
 % Dom: Datos(término) X Cola(lista de tareas)
-% Rec: Entrada(término)
+% Rec: Entrada(término)r
 % Estrategia: No aplica.
 
 % Caso 1 La entrada son el resultado de otra tarea
@@ -652,6 +670,88 @@ elegirEntrada(Datos,_,Datos):-
     Datos \= resultado(_).
 
 
+% Descripcion: Determinar el resultado de la ejecución de una tarea según los tokens de su agente asignado y la calidad obtenida
+% Dom: Plataforma(plataforma) X Tarea(tarea) X Asignado(agente) X HerramientaElegida(herramienta) X Costo(int)
+% Rec: Resultado(lista con EstadoTarea,Resultado,TokensNuevos,EstadoNuevo,MemoriaNueva,EventoNuevo)
+% Estrategia: No aplica.
+% Caso 1 : No alcanzan los tokens
+determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"sin presupuesto",TokensActuales,agotado,Memoria,EventoNuevo]):-
+    Plataforma = [_,_,_,_, CicloActual,_],
+    Tarea = [IdTarea | _ ],
+    Asignado = [_,_,_,_,_,TokensActuales,_,_,_,_,Memoria],
+    
+    % Se verifica que los tokens no alcancen
+    TokensActuales < Costo,
+
+    % Evento nuevo a agregar al historial
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w fallida (sin presupuesto)",[CicloActual,IdTarea]).
+
+% Caso 2 : Los tokens alcanzan pero la calidad es menor que el umbral
+determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"resultado insatisfactorio",TokensNuevos,EstadoNuevo,Memoria,EventoNuevo]):-
+    Plataforma = [_,_,_,Seed, CicloActual,_],
+    Tarea = [IdTarea | _ ],
+    Asignado = [_,_,_,_,_,TokensActuales,_,_,_,_,Memoria],
+    
+    % Se verifica que los tokens alcanzan pero la calidad es menor que el umbral
+    TokensActuales >= Costo,
+    TokensNuevos is TokensActuales - Costo,
+    calidad(Seed,IdTarea,CicloActual,1,Q),
+    umbralCalidad(U),
+    Q < U,
+    determinarEstado(TokensNuevos,EstadoNuevo),
+
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w fallida (resultado insatisfactorio)",[CicloActual,IdTarea]).
+
+% Caso 3 : Los tokens alcanzan y la calidad alcanza o supera el umbral
+determinarResultado(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,[completada,Resultado,TokensNuevos,EstadoNuevo,MemoriaNueva,EventoNuevo]):-
+    Plataforma = [_,ColaActual,_,Seed,CicloActual,_],
+    Tarea = [IdTarea,_,_,_,DatosTarea | _ ],
+    Asignado = [_,NombreAsignado,_,_,_,TokensActuales,VentanaAsignado,_,_,_,Memoria],
+
+    % Se verifica que los tokens alcanzan y la calidad alcanza o supera el umbral
+    TokensActuales >= Costo,
+    TokensNuevos is TokensActuales - Costo,
+    calidad(Seed,IdTarea,CicloActual,1,Q),
+    umbralCalidad(Umbral),
+    Q >= Umbral,
+
+    % Se elige la entrada 
+    elegirEntrada(DatosTarea,ColaActual,Entrada),
+    herramientaPredicado(HerramientaElegida,Predicado),
+    call(Predicado,Entrada,Resultado),
+
+    % Se actualiza el agente y se recorta la memora
+    determinarEstado(TokensNuevos,EstadoNuevo),
+    recortarMemoria([IdTarea | Memoria],VentanaAsignado,MemoriaNueva),
+
+    % Evento nuevo a agregar al historial
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w completada por ~w",[CicloActual,IdTarea,NombreAsignado]).
+
+
+
+% Nota para informe, para determinar el resultado segun los tokens y la calidad, se decidió hacer un predicado auxiliar con 3 casos, además se aprovechó la estructura para facilitar la modificación del historial a diferencia de los RF anteriores.
+% Nota para informe, Para evitar manejar muchos parametros de entrada en el predicado auxiliar y en la salida, se decidió que la salida fuese una lista de argumentos, entre los que se encuentran los necesarios para modificar la plataforma. Aún asi, quizá no es la forma más eficiente de realizarlo y muy posiblemente existe una mejor alternativa, lo considero como dificultad.
+
+
+% Descripción: Recorta la memoria según la ventana
+% Dom: Memoria(lista) X Ventana(int)
+% Rec: MemoriaNueva(lista)
+% Estrategia: Recursión natural.
+
+% Caso base
+recortarMemoria(_,0,[]).
+
+% Caso 1
+recortarMemoria([],_,[]).
+
+% Caso 2
+recortarMemoria([Id | Resto],Ventana,[Id | RestoNuevo]):-
+    Ventana > 0,
+    VentanaNueva is Ventana - 1,
+    recortarMemoria(Resto,VentanaNueva,RestoNuevo).
+
+
+
 
 
 % RF12 Reflexión sobre una tarea
@@ -659,6 +759,97 @@ elegirEntrada(Datos,_,Datos):-
 % Dom: Plataforma(plataforma) X IdTarea(int)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Pendiente
+
+reflexionarTarea(Plataforma,IdTarea,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+
+    % Se verifica si la tarea existe o si está asignada
+    buscarTarea(IdTarea,ColaActual,Tarea),
+    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,fallida,IdAsignado,"resultado insatisfactorio"],
+
+    buscarAgente(IdAsignado,Agentes,Asignado),
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensActuales,VentanaAsignado,disponible,SupervisorAsignado,SubordinadosAsignado,Memoria],
+    
+    % Se calcula el costo
+    elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
+
+    length(Memoria,LargoMemoria),
+    herramientaCosto(HerramientaElegida,CostoHerramienta),
+
+    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria,
+
+    TokensActuales >= Costo,
+
+    
+    determinarReflexion(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,Resultado),
+
+    Resultado = [EstadoNuevoTarea,ResultadoNuevo,TokensNuevos,EstadoNuevoAgente,MemoriaNueva,EventoNuevo],
+
+    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,EstadoNuevoTarea,IdAsignado,ResultadoNuevo],
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+    
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensNuevos,VentanaAsignado,EstadoNuevoAgente,SupervisorAsignado,SubordinadosAsignado,MemoriaNueva],
+    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,AgentesNuevos),
+
+    append(Historial,[EventoNuevo],HistorialNuevo),
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+
+
+
+% Para RF12
+% Descripción: Determina el resultado de una reflexion de una tarea segun si se alcanza el umbral de calidad
+% Dom: Plataforma(plataforma) X Tarea(tarea) X Asignado(agente) X HerramientaElegida(herramienta) X Costo(int)
+% Rec: Resultado(lista con EstadoTarea,Resultado,TokensNuevos,EstadoNuevo,MemoriaNueva,EventoNuevo)
+% Estrategia: No aplica.
+
+% Caso 1
+determinarReflexion(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,[completada,Resultado,TokensNuevos,EstadoNuevo,MemoriaNueva,EventoNuevo]):-
+    Plataforma = [_,ColaActual,_,Seed,CicloActual,_],
+    Tarea = [IdTarea,_,_,_,DatosTarea | _ ],
+    Asignado = [_,NombreAsignado,_,_,_,TokensActuales,VentanaAsignado,_,_,_,Memoria],
+
+    % Se verifica que los tokens alcanzan y la calidad alcanza o supera el umbral
+    TokensActuales >= Costo,
+    TokensNuevos is TokensActuales - Costo,
+    calidad(Seed,IdTarea,CicloActual,2,Q),
+    umbralCalidad(Umbral),
+    Q >= Umbral,
+
+    % Se elige la entrada 
+    elegirEntrada(DatosTarea,ColaActual,Entrada),
+    herramientaPredicado(HerramientaElegida,Predicado),
+    call(Predicado,Entrada,Resultado),
+
+    % Se actualiza el agente y se recorta la memora
+    determinarEstado(TokensNuevos,EstadoNuevo),
+    recortarMemoria([IdTarea | Memoria],VentanaAsignado,MemoriaNueva),
+
+    % Evento nuevo a agregar al historial
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w reflexionada por ~w: completada",[CicloActual,IdTarea,NombreAsignado]).
+
+% Caso 2
+determinarReflexion(Plataforma,Tarea,Asignado,_,Costo,[fallida,"resultado insatisfactorio tras reflexionar",TokensNuevos,EstadoNuevo,Memoria,EventoNuevo]):-
+    Plataforma = [_,_,_,Seed, CicloActual,_],
+    Tarea = [IdTarea | _ ],
+    Asignado = [_,NombreAsignado,_,_,_,TokensActuales,_,_,_,_,Memoria],
+    
+    % Se verifica que los tokens alcanzan pero la calidad es menor que el umbral
+    TokensActuales >= Costo,
+    TokensNuevos is TokensActuales - Costo,
+    calidad(Seed,IdTarea,CicloActual,2,Q),
+    umbralCalidad(U),
+    Q < U,
+    determinarEstado(TokensNuevos,EstadoNuevo),
+
+    format(string(EventoNuevo),"ciclo ~w: tarea ~w reflexionada por ~w: fallida",[CicloActual,IdTarea,NombreAsignado]).
+
+
+
+
 
 % RF13 Delegación de una tarea
 % Descripción: Relaciona la plataforma con otra en que el agende asignado a la tarea IdTarea la entregó al agente IdSubordinado, su subordinado directo.
@@ -734,43 +925,6 @@ determinarEstado(Tokens,disponible):-
 
 
 
-% Descripcion
-
-% Caso 1 : No alcanzan los tokens
-determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"sin presupuesto",TokensActuales,agotado,Memoria,EventoNuevo]):-
-    Plataforma = [_,_,_,_, CicloActual,_],
-    Tarea = [IdTarea | _ ],
-    Asignado = [_,_,_,_,_,TokensActuales,_,_,_,_,Memoria],
-    
-    % Se verifica que los tokens no alcancen
-    TokensActuales < Costo,
-
-    % Evento nuevo a agregar al historial
-    format(string(EventoNuevo),"ciclo ~w: tarea ~w fallida (sin presupuesto)",[CicloActual,IdTarea]).
-
-% Caso 2 : Los tokens alcanzan pero la calidad es menor que el umbral
-determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"resultado insatisfactorio",TokensNuevos,EstadoNuevo,Memoria,EventoNuevo]):-
-    Plataforma = [_,_,_,Seed, CicloActual,_],
-    Tarea = [IdTarea | _ ],
-    Asignado = [_,_,_,_,_,TokensActuales,_,_,_,_,Memoria],
-    
-    % Se verifica que los tokens alcanzan pero la calidad es menor que el umbral
-    TokensActuales >= Costo,
-    TokensNuevos is TokensActuales - Costo,
-    calidad(Seed,IdTarea,CicloActual,1,Q),
-    umbralCalidad(U),
-    Q < U,
-    determinarEstado(TokensNuevos,EstadoNuevo),
-
-    format(string(EventoNuevo),"ciclo ~w: tarea ~w fallida (resultado insatisfactorio)",[CicloActual,IdTarea]).
-
-
-
-
-% Nota para informe, para determinar el resultado segun los tokens y la calidad, se decidió hacer un predicado auxiliar con 3 casos, además se aprovechó la estructura para facilitar la modificación del historial a diferencia de los RF anteriores.
-% Nota para informe, Para evitar manejar muchos parametros de entrada en el predicado auxiliar y en la salida, se decidió que la salida fuese una lista de argumentos, entre los que se encuentran los necesarios para modificar la plataforma. Aún asi, quizá no es la forma más eficiente de realizarlo y muy posiblemente existe una mejor alternativa, lo considero como dificultad.
-
-
 
 
 % RF14: Ejecución de un ciclo
@@ -778,6 +932,71 @@ determinarResultado(Plataforma,Tarea,Asignado,_,Costo,[fallida,"resultado insati
 % Dom: Plataforma(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Pendiente
+ejecutarCiclo(Plataforma,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Se verifican las condiciones
+    CicloActual < MaxCiclos,
+    NuevoCiclo is CicloActual + 1.
+
+
+% Para RF14
+% Descripción: Se construye una lista de ids de tareas de una cola según un estado buscado.
+% Dom: Cola(lista de tareas) X EstadoBuscado(átomo)
+% Rec: ListaIds(lista)
+% Estrategia
+% Caso base
+listaIds([],_,[]).
+% Caso 2s
+listaIds([Tarea | Resto],EstadoBuscado,[Id | Resto2]):-
+    Tarea = [Id,_,_,_,_,_,EstadoBuscado,_,_],
+    listaIds(Resto,EstadoBuscado,Resto2).
+% Caso 3
+listaIds([Tarea | Resto],EstadoBuscado,Resto2):-
+    Tarea = [_,_,_,_,_,_,_,Estado,_,_],
+    EstadoActual \= EstadoBuscado,
+    listaIds(Resto,EstadoBuscado,Resto2).
+
+
+% Nota para informe, se realizó este predicado auxiliar para obtener una lista con los ids de las tareas para facilitar su ejecución a traves de los predicados de recursión de cola, además se añadió una verificacion de estado
+
+
+
+
+% Descripción: Realiza el proceso de asignación de una cola de tareas usando recursión de cola
+% Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión de cola.
+asignarColaTareas([],PlataformaSalida,PlataformaSalida).
+
+asignarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
+    (asignarTarea(PlataformaAcumulada,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    asignarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
+
+% Descripción: Realiza el proceso de ejecución de una cola de tareas usando recursión de cola
+% Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión de cola.
+ejecutarColaTareas([],PlataformaSalida,PlataformaSalida).
+
+ejecutarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
+    (ejecutarTarea(Plataforma,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    ejecutarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
+
+% Descripción: Realiza el proceso de reflexión de una cola de tareas usando recursión de cola
+% Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión de cola.
+ejecutarColaTareas([],PlataformaSalida,PlataformaSalida).
+
+ejecutarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
+    (reflexionarTarea(Plataforma,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    ejecutarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
+
+
+
+
+
 
 % RF15 Ejecución de la plataforma
 % Descripción: Relaciona la plataforma con la que resulta de ejecutar ciclos hasta que no queden tareas pendientes ni asignadas, o hasta que el ciclo actual sea igual al máximo.
