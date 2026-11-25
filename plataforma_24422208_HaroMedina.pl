@@ -574,8 +574,8 @@ asignarTarea(Plataforma,IdTarea,PlataformaSalida):-
     TareaNueva = [Id,DescripcionTarea,RolRequerido,HerramientaRequerida,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAgenteElegido,ResultadoTarea],
     reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
 
-    AgenteElegido = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,_],
-    AgenteNuevo = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,ocupado],
+    AgenteElegido = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,_,SupervisorAgente,SubordinadosAgente,MemoriaAgente],
+    AgenteNuevo = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,ocupado,SupervisorAgente,SubordinadosAgente,MemoriaAgente],
     reemplazarElemento(AgenteElegido,AgenteNuevo,Agentes,AgentesNuevos),
 
     % Se actualiza el historial
@@ -939,6 +939,28 @@ ejecutarCiclo(Plataforma,PlataformaSalida):-
     CicloActual < MaxCiclos,
     NuevoCiclo is CicloActual + 1.
 
+    Plataforma2 = [Agentes,ColaActual,MaxCiclos,Seed,NuevoCiclo,Historial],
+
+    % Se planifican las tareas pendientes 
+    listaIds(ColaActual,pendiente,IdsPlanificar),
+    planificarColaTareas(IdsPlanificar,Plataforma2,Plataforma3),
+
+    % Se asignan las tareas pendientes
+    Plataforma3 = [_,Cola3 | _ ],
+    listaIds(Cola3,pendiente,IdsAsignar),
+    asignarColaTareas(IdsAsignar,Plataforma3,Plataforma4),
+
+    % Se ejecutan las tareas en orden de cola
+    Plataforma4 = [_,Cola4 | _ ],
+    listaIds(Cola4,asignada,IdsEjecutar),
+    ejecutarColaTareas(IdsEjecutar,Plataforma4,Plataforma5),
+
+    % Se reflexionan las tareas que fallaron con "resultado insatisfactorio"
+    reflexionarColaTareas(IdsEjecutar,Plataforma5,Plataforma6),
+
+    % Se escalan las tareas del ciclo que sigan fallida y que su agente tenga supervisor
+    escalarColaTareas(IdsEjecutar,Plataforma6,PlataformaSalida).
+
 
 % Para RF14
 % Descripción: Se construye una lista de ids de tareas de una cola según un estado buscado.
@@ -964,7 +986,7 @@ listaIds([Tarea | Resto],EstadoBuscado,Resto2):-
 
 
 % Descripción: Realiza el proceso de asignación de una cola de tareas usando recursión de cola
-% Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
+% Dom: ListaIds(lista de ints) X PlataformaAcumulada(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Recursión de cola.
 asignarColaTareas([],PlataformaSalida,PlataformaSalida).
@@ -973,26 +995,70 @@ asignarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
     (asignarTarea(PlataformaAcumulada,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
     asignarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
+% Descripción: Realiza el proceso de planificación de una cola de tareas usando recursión de cola.
+% Dom: ListaIds(lista de ints) X PlataformaAcumulada(plataforma)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión de cola.
+planificarColaTareas([],PlataformaSalida,PlataformaSaida).
+
+planificarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaFinal):-
+    PlataformaAcumulada = [_,ColaActual | _ ],
+    buscarTarea(Id,ColaActual,Tarea),
+    tareaComplejidad(Tarea,Complejidad),
+    complejidadMaxima(M),
+    Complejida > M,
+    Partes is (Complejidad + M - 1) // M,
+    (planificarTarea(PlataformaAcumulada,IdTarea,Partes,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    planificarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
+
+
+
 % Descripción: Realiza el proceso de ejecución de una cola de tareas usando recursión de cola
-% Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
+% Dom: ListaIds(lista de ints) X PlataformaAcumulada(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Recursión de cola.
 ejecutarColaTareas([],PlataformaSalida,PlataformaSalida).
 
 ejecutarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
-    (ejecutarTarea(Plataforma,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    (ejecutarTarea(PlataformaAcumulada,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
     ejecutarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
 % Descripción: Realiza el proceso de reflexión de una cola de tareas usando recursión de cola
 % Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Recursión de cola.
-ejecutarColaTareas([],PlataformaSalida,PlataformaSalida).
+reflexionarColaTareas([],PlataformaSalida,PlataformaSalida).
 
-ejecutarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
-    (reflexionarTarea(Plataforma,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
-    ejecutarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
+reflexionarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
+    (reflexionarTarea(PlataformaAcumulada,Tarea,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    reflexionarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
+% Descripción: Escala cada tarea de la cola actual que siga fallida y que su agente tenga supervisor.
+% Dom: ListaIds(lista de ints) X PlataformaAcumulada(plataforma)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión de cola
+escalarColaTareas([],PlataformaSalida,PlataformaSalida).
+escalarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaSalida):-
+    (PlataformaAcumulada = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+        buscarTarea(IdTarea,ColaActual,Tarea),
+        Tarea = [IdTarea,Descripcion,Rol,Herramienta,Datos,Complejidad,_,fallida,Agente,_],
+
+        buscarAgente(Agente,Agentes,Asignado),
+        Asignado = [IdAsignado,NombreAsignado,_,_,_,_,_,_,SupervisorAsignado | _ ],
+        SupervisorAsignado \= [],
+
+        % Se escala la tarea
+        eliminarTarea(IdTarea,ColaActual,ColaSinTarea),
+        TareaEscalada = [IdTarea,Descripcion,Rol,Herramienta,Datos,Complejidad,1,pendiente,[],[]],
+        PlataformaSinTarea = [Agentes,ColaSinTarea,MaxCiclos,Seed,Historial],
+        encolarTarea(PlataformaSinTarea,TareaEscalada.Plataforma3),
+
+        % Se actualiza el historial
+        Plataforma2 = [Agentes2,Cola2,MaxCiclos2,Seed2,CicloActual2,Historial2],
+        format(string(EventoNuevo),"ciclo ~w: tarea ~w escalada por ~w",[CicloActual,IdTarea,NombreAsignado]),
+        append(Historial2,[EventoNuevo],HistorialNuevo),
+        PlataformaMedia = [Agentes2,Cola2,MaxCiclos2,Seed2,Ciclo2,HistorialNuevo] -> true ; PlataformaMedia = PlataformaAcumulada),
+        escalarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
 
 
@@ -1003,6 +1069,8 @@ ejecutarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
 % Dom: Plataforma(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Pendiente
+ejecutarPlataforma(Plataforma,PlataformaSalida).
+
 
 
 % RF16 Consulta de tareas
