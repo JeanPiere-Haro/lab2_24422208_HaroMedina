@@ -1,5 +1,7 @@
 :- module(plataforma_24422208_HaroMedina, [
-    plataforma/5
+    plataforma/5,vincularAgentes/4,encolarTarea/3,agentesPorRol/3,planificarTarea/4,asignarTarea/3,
+    ejecutarTarea/3,reflexionarTarea/3,delegarTarea/4,ejecutarCiclo/2,ejecutarPlataforma/2,consultarTarea/4,
+    imprimirPlataforma/2,buscarTarea/3
     ]).
 
 :- use_module(tarea_24422208_HaroMedina).
@@ -191,13 +193,22 @@ delRol(Rol,Agente):-
 
 % Nota para informe en la seccion de diseño, originalmente se habia decidido diseñar un predicado para buscar y eliminar una tarea, es decir, en  un solo predicado, pero para mayor practicidad para los siguientes RF se decidió separarlos en 2.
 
-buscarTarea(Id,[Tarea | _ ],Tarea):-
+buscarTareaEnCola(Id,[Tarea | _ ],Tarea):-
     tareaId(Tarea,Id), !.
 
-buscarTarea(Id,[Tarea | Resto],TareaBuscada):-
+buscarTareaEnCola(Id,[Tarea | Resto],TareaBuscada):-
     tareaId(Tarea,IdTarea),
     Id \= IdTarea,
-    buscarTarea(Id,Resto,TareaBuscada).
+    buscarTareaEnCola(Id,Resto,TareaBuscada).
+
+% Descripción: Busca una tarea segun su id en una cola de tareas
+% Dom: Plataforma(plataforma) X IdTarea(int)
+% Rec: Tarea(tarea)
+% Estrategia: No aplica.
+buscarTarea(Plataforma,IdTarea,Tarea):-
+    plataformaTareas(Plataforma,Cola),
+    buscarTareaEnCola(IdTarea,Cola,Tarea).
+
 
 % Descripción: Busca y elimina una tarea en la cola de tareas según su id.
 % Dom: Id(int) X Cola(lista)
@@ -231,7 +242,7 @@ crearSubTareas(Tarea,Partes,Cociente,Resto,Indice,[TareaNueva | Resto2]):-
     calcularComplejidad(Indice,Resto,Cociente,ComplejidadNueva),
 
     % Se crea la tarea nueva
-    TareaNueva = [IdNuevo,DescripcionNueva,Rol,Herramienta,Datos,ComplejidadNueva,Prioridad,pendiente,[],""],
+    TareaNueva = [IdNuevo,DescripcionNueva,Rol,Herramienta,Datos,ComplejidadNueva,Prioridad,pendiente,[],[]],
 
     IndiceNuevo is Indice + 1,
     crearSubTareas(Tarea,Partes,Cociente,Resto,IndiceNuevo,Resto2).
@@ -274,7 +285,7 @@ encolarSubTareas(Plataforma,[Subtarea | Resto],PlataformaSalida):-
 
 % Caso 1: hay dependencia
 verificarDependencia(resultado(IdDependencia),Cola):-
-    buscarTarea(IdDependencia,Cola,TareaDependencia),
+    buscarTareaEnCola(IdDependencia,Cola,TareaDependencia),
     tareaEstado(TareaDependencia, completada).
 
 % Caso 2: No hay dependencia
@@ -299,7 +310,9 @@ esTareaValida(Tarea,Cola):-
 
 tieneHerramientas(HerramientaBuscada,Agente):-
     agenteHerramientas(Agente,HerramientasAgente),
-    member(HerramientaBuscada,HerramientasAgente).
+    agenteRol(Agente,RolAgente),
+    elegirHerramienta(HerramientasAgente,HerramientaBuscada,RolAgente,_),!.
+    
 
 
 % Descripcion: Compara dos agentes según el criterio de mayor cantidad de tokens, y menor Id.
@@ -511,7 +524,7 @@ planificarTarea(Plataforma,IdTarea,Partes,PlataformaSalida):-
     Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
     
     % Verificación de condiciones
-    buscarTarea(IdTarea,ColaActual,Tarea),
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
     tareaEstado(Tarea,pendiente),
     Partes >= 2,
     tareaComplejidad(Tarea,Complejidad),
@@ -549,7 +562,7 @@ asignarTarea(Plataforma,IdTarea,PlataformaSalida):-
     Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
     
     % Verificación de condiciones
-    buscarTarea(IdTarea,ColaActual,Tarea),
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
     esTareaValida(Tarea,ColaActual),
     
     tareaHerramienta(Tarea,HerramientaRequerida),
@@ -597,7 +610,7 @@ ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
     % Verificación de condiciones
 
     % Se verifica si la tarea existe o si está asignada
-    buscarTarea(IdTarea,ColaActual,Tarea),
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
     Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAsignado,_],
 
     buscarAgente(IdAsignado,Agentes,Asignado),
@@ -662,7 +675,7 @@ elegirHerramienta(Herramientas,HerramientaBuscada,Rol,HerramientaElegida):-
 
 % Caso 1 La entrada son el resultado de otra tarea
 elegirEntrada(resultado(Id),Cola,Entrada):-
-    buscarTarea(Id,Cola,Tarea),
+    buscarTareaEnCola(Id,Cola,Tarea),
     tareaResultado(Tarea,Entrada).
 
 % Caso 2 La entrada son los datos de la tarea
@@ -766,7 +779,7 @@ reflexionarTarea(Plataforma,IdTarea,PlataformaSalida):-
     % Verificación de condiciones
 
     % Se verifica si la tarea existe o si está asignada
-    buscarTarea(IdTarea,ColaActual,Tarea),
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
     Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,fallida,IdAsignado,"resultado insatisfactorio"],
 
     buscarAgente(IdAsignado,Agentes,Asignado),
@@ -863,7 +876,7 @@ delegarTarea(Plataforma,IdTarea,IdSubordinado,PlataformaSalida):-
     % Verificación de condiciones
 
     % Se verifica si la tarea existe o si está asignada
-    buscarTarea(IdTarea,ColaActual,Tarea),
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
     tareaEstado(Tarea,asignada),
     tareaAgente(Tarea,IdAsignado),
 
@@ -893,9 +906,9 @@ delegarTarea(Plataforma,IdTarea,IdSubordinado,PlataformaSalida):-
     Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,_,ResultadoTarea],
     TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdSubordinado,ResultadoTarea],
 
-    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HeramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
     determinarEstado(NuevosTokensActuales,NuevoEstado),
-    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HeramientasAsignado,TokensInicialesAsignado,NuevosTokensActuales,VentanaAsignado,NuevoEstado,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,NuevosTokensActuales,VentanaAsignado,NuevoEstado,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
     
 
 
@@ -937,7 +950,7 @@ ejecutarCiclo(Plataforma,PlataformaSalida):-
     
     % Se verifican las condiciones
     CicloActual < MaxCiclos,
-    NuevoCiclo is CicloActual + 1.
+    NuevoCiclo is CicloActual + 1,
 
     Plataforma2 = [Agentes,ColaActual,MaxCiclos,Seed,NuevoCiclo,Historial],
 
@@ -969,13 +982,13 @@ ejecutarCiclo(Plataforma,PlataformaSalida):-
 % Estrategia
 % Caso base
 listaIds([],_,[]).
-% Caso 2s
+% Caso 2
 listaIds([Tarea | Resto],EstadoBuscado,[Id | Resto2]):-
-    Tarea = [Id,_,_,_,_,_,EstadoBuscado,_,_],
+    Tarea = [Id,_,_,_,_,_,_,EstadoBuscado,_,_],
     listaIds(Resto,EstadoBuscado,Resto2).
 % Caso 3
 listaIds([Tarea | Resto],EstadoBuscado,Resto2):-
-    Tarea = [_,_,_,_,_,_,_,Estado,_,_],
+    Tarea = [_,_,_,_,_,_,_,EstadoActual,_,_],
     EstadoActual \= EstadoBuscado,
     listaIds(Resto,EstadoBuscado,Resto2).
 
@@ -999,16 +1012,16 @@ asignarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
 % Dom: ListaIds(lista de ints) X PlataformaAcumulada(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Recursión de cola.
-planificarColaTareas([],PlataformaSalida,PlataformaSaida).
+planificarColaTareas([],PlataformaSalida,PlataformaSalida).
 
-planificarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaFinal):-
-    PlataformaAcumulada = [_,ColaActual | _ ],
-    buscarTarea(Id,ColaActual,Tarea),
+planificarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaSalida):-
+    (PlataformaAcumulada = [_,ColaActual | _ ],
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
     tareaComplejidad(Tarea,Complejidad),
     complejidadMaxima(M),
-    Complejida > M,
+    Complejidad > M,
     Partes is (Complejidad + M - 1) // M,
-    (planificarTarea(PlataformaAcumulada,IdTarea,Partes,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
+    planificarTarea(PlataformaAcumulada,IdTarea,Partes,PlataformaMedia) -> true ; PlataformaMedia = PlataformaAcumulada),
     planificarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
 
@@ -1040,24 +1053,24 @@ reflexionarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
 escalarColaTareas([],PlataformaSalida,PlataformaSalida).
 escalarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaSalida):-
     (PlataformaAcumulada = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-        buscarTarea(IdTarea,ColaActual,Tarea),
+        buscarTareaEnCola(IdTarea,ColaActual,Tarea),
         Tarea = [IdTarea,Descripcion,Rol,Herramienta,Datos,Complejidad,_,fallida,Agente,_],
 
         buscarAgente(Agente,Agentes,Asignado),
-        Asignado = [IdAsignado,NombreAsignado,_,_,_,_,_,_,SupervisorAsignado | _ ],
+        Asignado = [_,NombreAsignado,_,_,_,_,_,_,SupervisorAsignado | _ ],
         SupervisorAsignado \= [],
 
         % Se escala la tarea
         eliminarTarea(IdTarea,ColaActual,ColaSinTarea),
         TareaEscalada = [IdTarea,Descripcion,Rol,Herramienta,Datos,Complejidad,1,pendiente,[],[]],
-        PlataformaSinTarea = [Agentes,ColaSinTarea,MaxCiclos,Seed,Historial],
-        encolarTarea(PlataformaSinTarea,TareaEscalada.Plataforma3),
+        PlataformaSinTarea = [Agentes,ColaSinTarea,MaxCiclos,Seed,CicloActual,Historial],
+        encolarTarea(PlataformaSinTarea,TareaEscalada,Plataforma2),
 
         % Se actualiza el historial
         Plataforma2 = [Agentes2,Cola2,MaxCiclos2,Seed2,CicloActual2,Historial2],
         format(string(EventoNuevo),"ciclo ~w: tarea ~w escalada por ~w",[CicloActual,IdTarea,NombreAsignado]),
         append(Historial2,[EventoNuevo],HistorialNuevo),
-        PlataformaMedia = [Agentes2,Cola2,MaxCiclos2,Seed2,Ciclo2,HistorialNuevo] -> true ; PlataformaMedia = PlataformaAcumulada),
+        PlataformaMedia = [Agentes2,Cola2,MaxCiclos2,Seed2,CicloActual2,HistorialNuevo] -> true ; PlataformaMedia = PlataformaAcumulada),
         escalarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
 
@@ -1068,20 +1081,62 @@ escalarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaSalida):-
 % Descripción: Relaciona la plataforma con la que resulta de ejecutar ciclos hasta que no queden tareas pendientes ni asignadas, o hasta que el ciclo actual sea igual al máximo.
 % Dom: Plataforma(plataforma)
 % Rec: PlataformaSalida(plataforma)
-% Estrategia: Pendiente
-ejecutarPlataforma(Plataforma,PlataformaSalida).
+% Estrategia: Recursión de cola.
+
+% Caso 1 - No quedan tareas pendientes ni asignadas
+ejecutarPlataforma(Plataforma,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    listaIds(ColaActual,pendiente,[]),
+    listaIds(ColaActual,asignada,[]),
+
+    % Se actualiza el historial
+    format(string(EventoFinal),"fin: cola vacía en el ciclo ~w",[CicloActual]),
+    append(Historial,[EventoFinal],HistorialNuevo),
+    PlataformaSalida = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,HistorialNuevo],!.
+
+% Caso 2 - El ciclo actual es igual al máximo
+ejecutarPlataforma(Plataforma,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    CicloActual >= MaxCiclos,
+
+    % Se actualiza el historial
+    EventoFinal = "fin: máximo de ciclos alcanzado",
+    append(Historial,[EventoFinal],HistorialNuevo),
+    PlataformaSalida = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,HistorialNuevo],!.
+
+% Caso 3 - Ejecución de ciclos recursivo
+ejecutarPlataforma(Plataforma,PlataformaSalida):-
+    ejecutarCiclo(Plataforma,PlataformaMedia),
+    ejecutarPlataforma(PlataformaMedia,PlataformaSalida).   
 
 
-
+% Nota para informe, se aprovechó el predicado auxiliar listaIds hecho para el RF14, para verificar mediante recursión de cola que no queden tareas pendientes ni asignadas
 % RF16 Consulta de tareas
 % Descripción: Relaciona cada tarea de la cola con su id, estado y resultado.
 % Dom: Plataforma(plataforma) X IdTarea(int,ligado o sin ligar)
 % Rec: Estado(átomo de estadosTarea) X Resultado(término)
 % Estrategia: Backtraching sin predicados de orden superior.
-% consultarTarea(Plataforma,IdTarea,Estado,Resultado).
+consultarTarea(Plataforma,IdTarea,Estado,ResultadoSalida):-
+    plataformaTareas(Plataforma,Cola),
+    member(Tarea,Cola),
+    Tarea = [IdTarea,_,_,_,_,_,_,Estado,_,Resultado],
+    determinarTipoResultado(Resultado,ResultadoSalida).
 
 
 
+% Para RF16
+% Descripción: Se determina el resultado según si la tarea lo guardó como [] o como cualquier otro.
+% Dom: ResultadoTarea (término)
+% Rec: ResultadoSalida (término)
+% Estrategia: No aplica.
+
+% Caso 1 - La tarea no tiene resultado
+determinarTipoResultado([],ResultadoSalida):-
+    ResultadoSalida = "sin resultado".
+% Caso 2 - La tarea tiene resultado
+determinarTipoResultado(ResultadoTarea,ResultadoTarea):-
+    ResultadoTarea \= [].
 
 
 % RF17 Representación como string
