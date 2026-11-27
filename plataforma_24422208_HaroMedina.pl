@@ -1111,7 +1111,8 @@ ejecutarPlataforma(Plataforma,PlataformaSalida):-
     ejecutarPlataforma(PlataformaMedia,PlataformaSalida).   
 
 
-% Nota para informe, se aprovechó el predicado auxiliar listaIds hecho para el RF14, para verificar mediante recursión de cola que no queden tareas pendientes ni asignadas
+% Nota para informe, se aprovechó el predicado auxiliar listaIds hecho para el RF14, para verificar mediante recursión de cola que no queden tareas pendientes ni asignadas.
+
 % RF16 Consulta de tareas
 % Descripción: Relaciona cada tarea de la cola con su id, estado y resultado.
 % Dom: Plataforma(plataforma) X IdTarea(int,ligado o sin ligar)
