@@ -1,11 +1,14 @@
 :- module(plataforma_24422208_HaroMedina, [
-    plataforma/5,vincularAgentes/4,encolarTarea/3,agentesPorRol/3,planificarTarea/4,asignarTarea/3,
+    plataforma/5,plataformaAgentes/2,plataformaTareas/2,plataformaMaxCiclos/2,
+    plataformaSeed/2,plataformaCicloActual/2,plataformaHistorial/2,esPlataforma/1,
+    vincularAgentes/4,encolarTarea/3,agentesPorRol/3,planificarTarea/4,asignarTarea/3,
     ejecutarTarea/3,reflexionarTarea/3,delegarTarea/4,ejecutarCiclo/2,ejecutarPlataforma/2,consultarTarea/4,
     imprimirPlataforma/2,buscarTarea/3
     ]).
 
 :- use_module(tarea_24422208_HaroMedina).
 :- use_module(agente_24422208_HaroMedina).
+:- use_module(herramienta_24422208_HaroMedina).
 
 % Roles de agente. Solo el orquestador puede supervisar.
 roles([orquestador, analista, comunicador, ejecutor, generico]).
@@ -91,8 +94,21 @@ plataformaCicloActual([_,_,_,_,CicloActual | _ ],CicloActual).
 % Estrategia: No aplica
 plataformaHistorial([_,_,_,_,_,Historial],Historial).
 
-
-
+% Predicado de pertenencia
+% Descripción: Verifica si se cumple con la estructura y tipos válidos del TDA Plataforma.
+% Dom: Plataforma(término)
+% Rec: Booleano
+% Estrategia: No aplica.
+esPlataforma([Agentes,Cola,MaxCiclos,Seed,CicloActual,Historial]):-
+    is_list(Agentes),
+    is_list(Cola),
+    integer(MaxCiclos),
+    MaxCiclos > 0,
+    integer(Seed),
+    Seed > 0,
+    integer(CicloActual),
+    CicloActual >= 0,
+    is_list(Historial).
 
 
 
@@ -126,9 +142,9 @@ extraerTareas([_-T | Resto], [T| Resto2 ]):-
     extraerTareas(Resto,Resto2).
 
 % Para RF06
-% Descripción: Extrae una lista de tareas de una lista de pares de formato Prioridad-Tarea.
-% Dom: Pares(Lista)
-% Rec: Tareas(Lista)
+% Descripción: Busca un agente en la lista de agents según su identificador.
+% Dom: Id(int) X Agentes(lista de agentes)
+% Rec: Agente(agente)
 % Estrategia: Recursión natural
 
 buscarAgente(Id, [Agente | _],Agente):-
@@ -163,7 +179,7 @@ reemplazarElemento(Viejo,Nuevo,[Elemento | Resto],[Elemento | Resto2]):-
 insertarPorPrioridad(TareaNueva,[],[TareaNueva]).
 
 % Casos recursivos
-insertarPorPrioridad(TareaNueva,[Tarea | Resto],[TareaNueva | Resto2]):-
+insertarPorPrioridad(TareaNueva,[Tarea | Resto],[Tarea | Resto2]):-
     tareaPrioridad(TareaNueva,PrioridadNueva),
     tareaPrioridad(Tarea,Prioridad),
     PrioridadNueva >= Prioridad,
@@ -201,7 +217,7 @@ buscarTareaEnCola(Id,[Tarea | Resto],TareaBuscada):-
     Id \= IdTarea,
     buscarTareaEnCola(Id,Resto,TareaBuscada).
 
-% Descripción: Busca una tarea segun su id en una cola de tareas
+% Descripción: Busca una tarea segun su id en una cola de tareas a partir de una plataforma.
 % Dom: Plataforma(plataforma) X IdTarea(int)
 % Rec: Tarea(tarea)
 % Estrategia: No aplica.
@@ -265,7 +281,7 @@ calcularComplejidad(Indice,Resto,Cociente,ComplejidadNueva):-
 % Descripción: Encola la lista de subtareas en la plataforma utilizando el RF07: Encolar tarea.
 % Dom: Plataforma(plataforma) X ListaSubTareas(lista)
 % Rec: PlataformaSalida(plataforma)
-% Recursión natural.
+% Estrategia: Recursión natural.
 
 % Caso base
 encolarSubTareas(Plataforma,[],Plataforma).
@@ -315,9 +331,25 @@ tieneHerramientas(HerramientaBuscada,Agente):-
     
 
 
+% Descripción: Se eligen los candidatos del rol exacto de la tarea si es que hay al menos uno, de lo contrario, se mantienen los genéricos. 
+% Dom: Rol(átomo de roles) X CandidatosFiltrados(lista de agentes)
+% Rec: GrupoCandidatos(lista de agentes)
+% Estrategia: No aplica.
+
+% Caso 1 - Hay al menos un agente con el rol exacto de la tarea
+elegirGrupoCandidatos(Rol,CandidatosFiltrados,CandidatosExactos):-
+    include(delRol(Rol),CandidatosFiltrados,CandidatosExactos),
+    CandidatosExactos \= [], !.
+
+% Caso 2 - No hay agentes con el rol exacto de la tarea
+elegirGrupoCandidatos(_,CandidatosFiltrados,CandidatosFiltrados).
+
+% Nota para informe(2), se creó este nuevo predicado auxiliar para corregir un error, dado que tal como estaba el RF y sus predicados auxiliares anteriores, al momento de hacer la comparacion de los agentes respecto a sus tokens e ID, se ignoraba si uno era del rol exacto o generico, pudiendo causar error de elegir uno generico por sobre uno del rol exacto.
+
+
 % Descripcion: Compara dos agentes según el criterio de mayor cantidad de tokens, y menor Id.
 % Dom: Agente1(agente) X Agente2(agente)
-% Rec: Resultado(símbolo)
+% Rec: Resultado(átomo)
 % Estrategia: No aplica.
 
 % Nota para el informe para la sección de dificultades, se me complicó entender la sintaxis del predicado de orden superior predsort/3 debido al como deben ir los argumentos, lo que significa cada uno y sobretodo como funciona el comparador
@@ -328,14 +360,14 @@ elegirCandidato(Resultado,Agente1,Agente2):-
     agenteTokensActuales(Agente1,Tokens1),
     agenteTokensActuales(Agente2,Tokens2),
     Tokens1 > Tokens2,
-    Resultado = < .
+    Resultado = (<) .
 
 % Caso 2: Tokens de agente 2 > Tokens de agente 1
 elegirCandidato(Resultado,Agente1,Agente2):-
     agenteTokensActuales(Agente1,Tokens1),
     agenteTokensActuales(Agente2,Tokens2),
     Tokens1 < Tokens2,
-    Resultado = > .
+    Resultado = (>) .
 
 % Casos donde los tokens son iguales
 elegirCandidato(Resultado,Agente1,Agente2):-
@@ -345,7 +377,7 @@ elegirCandidato(Resultado,Agente1,Agente2):-
     agenteId(Agente1,Id1),
     agenteId(Agente2,Id2),
     Id1 < Id2,
-    Resultado = < .
+    Resultado = (<) .
 
 elegirCandidato(Resultado,Agente1,Agente2):-
     agenteTokensActuales(Agente1,Tokens1),
@@ -354,300 +386,10 @@ elegirCandidato(Resultado,Agente1,Agente2):-
     agenteId(Agente1,Id1),
     agenteId(Agente2,Id2),
     Id2 < Id1,
-    Resultado = > .
+    Resultado = (>) .
 
-% Para RF17
-
-% Descripción: Calcula los tokens gastados por un agente y los suma a un acumulador
-% Dom: Agente(agente) X Acumulador(int) X AcumuladorNuevo(int)
-% Rec: No aplica
-% Estrategia: No aplica.
-calcularTokensGastados(Agente,Acumulador,AcumuladorNuevo):-
-    agenteTokensActuales(Agente,TokensActuales),
-    agenteTokensIniciales(Agente,TokensIniciales),
-
-    TokensGastados is TokensIniciales - TokensActuales,
-    AcumuladorNuevo is Acumulador + TokensGastados.
-
-% Descripción: Convierte la lista de eventos del historial a un string
-% Dom: Historial(lista) X Acumulador(string)
-% Rec: StringFinal(string)
-% Estrategia: Recursión de cola
-% Caso Base
-historialString([],StringFinal,StringFinal).
-
-% Caso recursivo
-historialString([Evento | Resto],Acumulador,StringFinal):-
-    format(string(EventoString),"~w\n",[Evento]),
-    string_concat(Acumulador,EventoString,AcumuladorNuevo),
-    historialString(Resto,AcumuladorNuevo,StringFinal).
-
-% Descripción: Convierte la cola de tareas a un string.
-% Dom: Tareas(lista) X Acumulador(string)
-% Rec: StringFinal(string)
-% Estrategia: Recursión de cola.
-
-tareasString([],StringFinal,StringFinal).
-
-
-tareasString([Tarea | Resto],Acumulador,StringFinal):-
-    Tarea = [Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,Estado,Agente,Resultado],
-
-    format(string(EventoString),"-Tarea ~w | Descripcion: ~w | Rol: ~w | Herramienta: ~w | Datos: ~w | Complejidad: ~w | Prioridad: ~w | Estado: ~w | Agente: ~w | Resultado: ~w\n",[Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,Estado,Agente,Resultado]),
-
-    string_concat(Acumulador,EventoString,AcumuladorNuevo),
-    tareasString(Resto,AcumuladorNuevo,StringFinal).
-
-% Descripción: Convierte la lista de agentes a un string.
-% Dom: Agentes(lista) X Acumulador(string)
-% Rec: StringFinal(string)
-% Estrategia: Recursión de cola.
-
-agentesString([],StringFinal,StringFinal).
-
-agentesString([Agente | Resto],Acumulador,StringFinal):-
-    Agente = [Id,Nombre,Rol,_,TokensIniciales,TokensActuales,Ventana,Estado,Supervisor,Subordinados,Memoria],
-
-    format(string(EventoString),"-Agente ~w : ~w | Rol: ~w | Estado: ~w | TokensActuales Sobre Iniciales: ~w/~w | Ventana: ~w | Supervisor: ~w | Subordinados: ~w | Memoria: ~w\n",[Id,Nombre,Rol,Estado,TokensActuales,TokensIniciales,Ventana,Supervisor,Subordinados,Memoria]),
-
-    string_concat(Acumulador,EventoString,AcumuladorNuevo),
-    agentesString(Resto,AcumuladorNuevo,StringFinal).
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-% Requisitos Funcionales (RF06-RF17)
-
-% RF06 Vinculación de agentes
-% Descripción: Relaciona la plataforma con otra en que el agente IdSupervisor supervisa al agente IdSubordinado. El vinculo existe en PlataformaSalida y en las plataformas que se obtienen de ella.
-% Dom: Plataforma(plataforma) X IdSupervisor(int) X IdSubordinado(int)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: Recursión natural
-vincularAgentes(Plataforma,IdSupervisor,IdSubordinado,PlataformaSalida):-
-    plataformaAgentes(Plataforma,Agentes),
-
-    %Verificacion de condiciones
-    buscarAgente(IdSupervisor,Agentes,Supervisor),
-    buscarAgente(IdSubordinado,Agentes,Subordinado),
-
-    agenteRol(Supervisor,RolSupervisor),
-    RolSupervisor = orquestador,
-
-    agenteRol(Subordinado,RolSubordinado),
-    RolSubordinado \= orquestador,
-
-    agenteSupervisor(Subordinado, SupervisorAsignado),
-    SupervisorAsignado = [],
-
-    %Modificacion de subordinado y supervisor
-    Subordinado = [IdSub,NombreSub,RolSub,HerramientasSub,TokensInicialesSub,TokensActualesSub,VentanaSub,EstadoSub,[],SubordinadosSub,MemoriaSub],
-    NuevoSubordinado = [IdSub,NombreSub,RolSub,HerramientasSub,TokensInicialesSub,TokensActualesSub,VentanaSub,EstadoSub,IdSupervisor,SubordinadosSub,MemoriaSub],
-
-    Supervisor = [IdSup,NombreSup,RolSup,HerramientasSup,TokensInicialesSup,TokensActualesSup,VentanaSup,EstadoSup,SupervisorSup,SubordinadosSup,MemoriaSup],
-    append(SubordinadosSup,[IdSubordinado],NuevoSubordinadosSup),
-    NuevoSupervisor = [IdSup,NombreSup,RolSup,HerramientasSup,TokensInicialesSup,TokensActualesSup,VentanaSup,EstadoSup,SupervisorSup,NuevoSubordinadosSup,MemoriaSup],
-
-    %Modificacion de lista de agentes
-    reemplazarElemento(Subordinado,NuevoSubordinado,Agentes,AgentesNuevos),
-    reemplazarElemento(Supervisor,NuevoSupervisor,AgentesNuevos,AgentesFinales),
-
-    %Modificacion del historial
-    plataformaCicloActual(Plataforma,CicloActual),
-    format(string(EventoNuevo),"ciclo ~w: ~w supervisa a ~w",[CicloActual,NombreSup,NombreSub]),
-
-    %ModificarPlataforma
-    Plataforma = [_,TareasPlat,MaxCiclosPlat,SeedPlat,CicloActualPlat,HistorialPlat],
-    append(HistorialPlat,[EventoNuevo],NuevoHistorialPlat),
-    PlataformaSalida = [AgentesFinales,TareasPlat,MaxCiclosPlat,SeedPlat,CicloActualPlat,NuevoHistorialPlat].
-
-
-% RF07 Encolado de una tarea
-% Descripción: Relaciona la plataforma con otra cuya cola tiene además la tarea. La tarea queda después de las que tienen un número de prioridad menor o igual al suyo y antes de la primera con un número mayor.
-% Dom: Plataforma(plataforma) X Tarea(tarea)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: No aplica.
-
-
-% Nota para informe, como se comentó para la forma de encolar las tareas en el constructor de la plataforma se tenian las posibilidades de hacerlo con el uso del rf07 o con pares ordenados, en este caso se decidió hacerlo mediante pares ordenados, dado que se diseñó primero el constructor de la plataforma, aunque igualmente se diseñó el RF07, que será usado en los proximos RF.
-
-encolarTarea(Plataforma,Tarea,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    tareaId(Tarea,Id),
-    % Verificacion de que no exista una tarea con el mismo id en la cola de tareas
-    \+ member([Id | _ ],ColaActual),
-    
-    % Se inserta la tarea en la cola de tareas y se modifica la plataforma
-    insertarPorPrioridad(Tarea,ColaActual,ColaNueva),
-    PlataformaSalida = [Agentes,ColaNueva,MaxCiclos,Seed,CicloActual,Historial].
-
-
-% RF08 Agentes por el rol
-% Descripción: Relaciona la plataforma y un rol con sus candidatos: primero los agentes disponibles del rol y después los genéricos disponibles, cada grupo en el orden la plataforma. Para el rol generico, solo los genéricos, una vez cada uno.
-% Dom: Plataforma(plataforma) X Rol(átomo de roles)
-% Rec: Agentes(lista de agentes)
-% Estrategia: No aplica.
-
-% Caso rol generico
-agentesPorRol(Plataforma,generico,Agentes):-
-    plataformaAgentes(Plataforma,AgentesActuales),
-    include(delRol(generico),AgentesActuales,Agentes).
-
-% Caso rol especifico
-agentesPorRol(Plataforma,Rol,Agentes):-
-    plataformaAgentes(Plataforma,AgentesActuales),
-    Rol \= generico,
-    % Se filtran los agentes segun el rol especifico y los genericos
-    include(delRol(Rol),AgentesActuales,AgentesRol),
-    include(delRol(generico),AgentesActuales,AgentesGenericos),
-
-    % Se unen ambas listas de agentes filtrados
-    append(AgentesRol,AgentesGenericos,Agentes).
-
-
-% RF09 Planificación de una tarea
-% Descripción: Relaciona la plataforma con otra en que la tarea idTarea ya no está y la cola tiene Partes subtareas. 
-% Dom: Plataforma(plataforma) X idTarea(int) X Partes(int)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: No aplica.
-planificarTarea(Plataforma,IdTarea,Partes,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    
-    % Verificación de condiciones
-    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
-    tareaEstado(Tarea,pendiente),
-    Partes >= 2,
-    tareaComplejidad(Tarea,Complejidad),
-    Complejidad >= Partes,
-
-    % Se elimina la tarea original de la cola
-    eliminarTarea(IdTarea,ColaActual,ColaSinTarea),
-
-    % Calculo de cociente y resto 
-    Cociente is Complejidad // Partes,
-    Resto is Complejidad mod Partes,
-
-    % Creación de subtareas
-    crearSubTareas(Tarea,Partes,Cociente,Resto,1,ListaSubTareas),
-
-    % Se encolan las nuevas subtareas
-    Plataforma2 = [Agentes,ColaSinTarea,MaxCiclos,Seed,CicloActual,Historial],
-    encolarSubTareas(Plataforma2,ListaSubTareas,Plataforma3),
-
-    Plataforma3 = [AgentesFinales,ColaFinal,MaxCiclosFinal,SeedFinal,CicloActualFinal,Historial2],
-    tareaDescripcion(Tarea,Descripcion),
-    format(string(EventoNuevo), "ciclo ~w: tarea ~w planificada en ~w subtareas",[CicloActualFinal,Descripcion,Partes]),
-    append(Historial2,[EventoNuevo],HistorialFinal),
-
-    PlataformaSalida = [AgentesFinales,ColaFinal,MaxCiclosFinal,SeedFinal,CicloActualFinal,HistorialFinal].
-
-
-
-% RF10 Asignación de una tarea
-% Descripción: Relaciona la plataforma con otra en que la tarea idTarea está asignada al agente que la plataforma elige con una regla fija. 
-% Dom: Plataforma(plataforma) X idTarea(int)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: No aplica.
-asignarTarea(Plataforma,IdTarea,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    
-    % Verificación de condiciones
-    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
-    esTareaValida(Tarea,ColaActual),
-    
-    tareaHerramienta(Tarea,HerramientaRequerida),
-    tareaRol(Tarea,RolRequerido),
-
-    % Candidatos 
-    agentesPorRol(Plataforma,RolRequerido,Candidatos),
-
-    % Se filtran los candidatos 
-    include(tieneHerramientas(HerramientaRequerida),Candidatos,CandidatosFiltrados),
-
-    % Se verifica que hayan candidatos aptos
-    CandidatosFiltrados \= [],
-
-    % Se elige al candidato final en base al criterio de mayor cantidad de tokens actuales y menor Id
-    predsort(elegirCandidato,CandidatosFiltrados,CandidatosFinales),
-    CandidatosFinales = [AgenteElegido | _ ],
-
-    % Se actualiza el agente y la tarea
-    Tarea = [Id,DescripcionTarea,RolRequerido,HerramientaRequerida,DatosTarea,ComplejidadTarea,PrioridadTarea,_,_,ResultadoTarea],
-    agenteId(AgenteElegido,IdAgenteElegido),
-    TareaNueva = [Id,DescripcionTarea,RolRequerido,HerramientaRequerida,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAgenteElegido,ResultadoTarea],
-    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
-
-    AgenteElegido = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,_,SupervisorAgente,SubordinadosAgente,MemoriaAgente],
-    AgenteNuevo = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,ocupado,SupervisorAgente,SubordinadosAgente,MemoriaAgente],
-    reemplazarElemento(AgenteElegido,AgenteNuevo,Agentes,AgentesNuevos),
-
-    % Se actualiza el historial
-    format(string(NuevoEvento), "ciclo ~w: tarea ~w asignada a ~w",[CicloActual,DescripcionTarea,NombreAgente]),
-    append(Historial,[NuevoEvento],HistorialNuevo),
-
-    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
-
-
-% RF11 Ejecución de una tarea
-% Descripción: Relaciona la plataforma con otra en que la tarea asignada IdTarea quedó completada o fallida
-% Dom: Plataforma(plataforma) X IdTarea(int)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: Pendiente
-
-ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    
-    % Verificación de condiciones
-
-    % Se verifica si la tarea existe o si está asignada
-    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
-    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAsignado,_],
-
-    buscarAgente(IdAsignado,Agentes,Asignado),
-    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,Memoria],
-
-    % Se elige la herramienta
-    elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
-
-    % Se calcula el costo
-    length(Memoria,LargoMemoria),
-    herramientaCosto(HerramientaElegida,CostoHerramienta),
-
-    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria,
-
-    determinarResultado(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,Resultado),
-
-    Resultado = [EstadoNuevoTarea,ResultadoNuevo,TokensNuevos,EstadoNuevoAgente,MemoriaNueva,EventoNuevo],
-
-    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,EstadoNuevoTarea,IdAsignado,ResultadoNuevo],
-    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
-    
-    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensNuevos,VentanaAsignado,EstadoNuevoAgente,SupervisorAsignado,SubordinadosAsignado,MemoriaNueva],
-    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,AgentesNuevos),
-
-    append(Historial,[EventoNuevo],HistorialNuevo),
-    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
-
-
-
-
-
- 
-% Dom: Plataforma(plataforma) X Tarea(tarea) X Asignado(agente) X HerramientaElegida(herramienta) X Costo(int)
-% Rec: Resultado(lista con EstadoTarea,Resultado,TokensNuevos,EstadoNuevo,MemoriaNueva,EventoNuevo)
 
 % Para RF11
-
 % Descripcion: Se elige una herramienta de la lista de herramientas de un agente, distinguiendo el caso cuando el rol del agente es genérico.
 % Dom: Herramientas(lista herramientas) X HerramientaBuscada(string) X Rol(átomo de roles)
 % Rec: HerramientaElegida(herramienta)
@@ -670,7 +412,7 @@ elegirHerramienta(Herramientas,HerramientaBuscada,Rol,HerramientaElegida):-
 
 % Descripcion: Se elige la entrada dependiendo de si corresponde a los datos de una tarea o al resultado de otra tarea.
 % Dom: Datos(término) X Cola(lista de tareas)
-% Rec: Entrada(término)r
+% Rec: Entrada(término)
 % Estrategia: No aplica.
 
 % Caso 1 La entrada son el resultado de otra tarea
@@ -752,7 +494,8 @@ determinarResultado(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,[completa
 % Estrategia: Recursión natural.
 
 % Caso base
-recortarMemoria(_,0,[]).
+recortarMemoria(_,0,[]):-
+    !.
 
 % Caso 1
 recortarMemoria([],_,[]).
@@ -762,55 +505,6 @@ recortarMemoria([Id | Resto],Ventana,[Id | RestoNuevo]):-
     Ventana > 0,
     VentanaNueva is Ventana - 1,
     recortarMemoria(Resto,VentanaNueva,RestoNuevo).
-
-
-
-
-
-% RF12 Reflexión sobre una tarea
-% Descripción: Relaciona la plataforma con otra en que el agente de la tarea IdTarea, fallida por calidad, la reintentó y pagó de nuevo
-% Dom: Plataforma(plataforma) X IdTarea(int)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: Pendiente
-
-reflexionarTarea(Plataforma,IdTarea,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    
-    % Verificación de condiciones
-
-    % Se verifica si la tarea existe o si está asignada
-    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
-    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,fallida,IdAsignado,"resultado insatisfactorio"],
-
-    buscarAgente(IdAsignado,Agentes,Asignado),
-    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensActuales,VentanaAsignado,disponible,SupervisorAsignado,SubordinadosAsignado,Memoria],
-    
-    % Se calcula el costo
-    elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
-
-    length(Memoria,LargoMemoria),
-    herramientaCosto(HerramientaElegida,CostoHerramienta),
-
-    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria,
-
-    TokensActuales >= Costo,
-
-    
-    determinarReflexion(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,Resultado),
-
-    Resultado = [EstadoNuevoTarea,ResultadoNuevo,TokensNuevos,EstadoNuevoAgente,MemoriaNueva,EventoNuevo],
-
-    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,EstadoNuevoTarea,IdAsignado,ResultadoNuevo],
-    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
-    
-    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensNuevos,VentanaAsignado,EstadoNuevoAgente,SupervisorAsignado,SubordinadosAsignado,MemoriaNueva],
-    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,AgentesNuevos),
-
-    append(Historial,[EventoNuevo],HistorialNuevo),
-    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
-
-
-
 
 
 % Para RF12
@@ -860,72 +554,6 @@ determinarReflexion(Plataforma,Tarea,Asignado,_,Costo,[fallida,"resultado insati
 
     format(string(EventoNuevo),"ciclo ~w: tarea ~w reflexionada por ~w: fallida",[CicloActual,IdTarea,NombreAsignado]).
 
-
-
-
-
-% RF13 Delegación de una tarea
-% Descripción: Relaciona la plataforma con otra en que el agende asignado a la tarea IdTarea la entregó al agente IdSubordinado, su subordinado directo.
-% Dom: Plataforma(plataforma) x IdTarea(int) X IdSubordinado(int)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: Pendiente
-
-delegarTarea(Plataforma,IdTarea,IdSubordinado,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    
-    % Verificación de condiciones
-
-    % Se verifica si la tarea existe o si está asignada
-    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
-    tareaEstado(Tarea,asignada),
-    tareaAgente(Tarea,IdAsignado),
-
-    % Se verifica si IdSubordinado es subordinado directo del agente asignado
-    buscarAgente(IdAsignado,Agentes,Asignado),
-    buscarAgente(IdSubordinado,Agentes,Subordinado),
-
-    agenteSubordinados(Asignado,ListaSubordinados),
-    member(IdSubordinado,ListaSubordinados),
-
-    % Se verifica que el que delega tenga tokens suficientes para el costo de delegacion
-    agenteTokensActuales(Asignado,TokensActuales),
-    costoDelegacion(Costo),
-    TokensActuales >= Costo,
-
-    % Se verifica que el subordinado esté disponible y tenga una herramienta utilizable
-    agenteEstado(Subordinado,disponible),
-    agenteTokensActuales(Subordinado,TokensSubordinado),
-    TokensSubordinado > 0,
-
-    tareaHerramienta(Tarea,HerramientaBuscada),
-    tieneHerramientas(HerramientaBuscada,Subordinado),
-
-    NuevosTokensActuales is TokensActuales - Costo,
-
-    % Actualizamos la tarea, el agente asignado y el subordinado
-    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,_,ResultadoTarea],
-    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdSubordinado,ResultadoTarea],
-
-    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
-    determinarEstado(NuevosTokensActuales,NuevoEstado),
-    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,NuevosTokensActuales,VentanaAsignado,NuevoEstado,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
-    
-
-
-    Subordinado = [IdSubordinado,NombreSubordinado,RolSubordinado,HerramientasSubordinado,TokensIniciales,TokensSubordinado,VentanaSubordinado,_,SupervisorSubordinado,Subordinados2,MemoriaSubordinados],  
-    SubordinadoNuevo = [IdSubordinado,NombreSubordinado,RolSubordinado,HerramientasSubordinado,TokensIniciales,TokensSubordinado,VentanaSubordinado,ocupado,SupervisorSubordinado,Subordinados2,MemoriaSubordinados],
-    
-    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
-    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,Agentes2),
-    reemplazarElemento(Subordinado,SubordinadoNuevo,Agentes2,AgentesNuevos),
-
-    % Se actualiza el historial
-    format(string(NuevoEvento), "ciclo ~w: tarea ~w delegada de ~w a ~w",[CicloActual,IdTarea,NombreAsignado,NombreSubordinado]),
-    append(Historial,[NuevoEvento],HistorialNuevo),
-
-    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
-
-
 % Para RF13
 % Descripción: Determina el estado de un agente según sus tokens restantes
 % Dom: Tokens(int)
@@ -936,50 +564,12 @@ determinarEstado(0,agotado).
 determinarEstado(Tokens,disponible):-
     Tokens > 0.
 
-
-
-
-
-% RF14: Ejecución de un ciclo
-% Descripción: Relaciona la plataforma con la que resulta de un ciclo. Falla si el ciclo actual ya que es igual al máximo.
-% Dom: Plataforma(plataforma)
-% Rec: PlataformaSalida(plataforma)
-% Estrategia: Pendiente
-ejecutarCiclo(Plataforma,PlataformaSalida):-
-    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
-    
-    % Se verifican las condiciones
-    CicloActual < MaxCiclos,
-    NuevoCiclo is CicloActual + 1,
-
-    Plataforma2 = [Agentes,ColaActual,MaxCiclos,Seed,NuevoCiclo,Historial],
-
-    % Se planifican las tareas pendientes 
-    listaIds(ColaActual,pendiente,IdsPlanificar),
-    planificarColaTareas(IdsPlanificar,Plataforma2,Plataforma3),
-
-    % Se asignan las tareas pendientes
-    Plataforma3 = [_,Cola3 | _ ],
-    listaIds(Cola3,pendiente,IdsAsignar),
-    asignarColaTareas(IdsAsignar,Plataforma3,Plataforma4),
-
-    % Se ejecutan las tareas en orden de cola
-    Plataforma4 = [_,Cola4 | _ ],
-    listaIds(Cola4,asignada,IdsEjecutar),
-    ejecutarColaTareas(IdsEjecutar,Plataforma4,Plataforma5),
-
-    % Se reflexionan las tareas que fallaron con "resultado insatisfactorio"
-    reflexionarColaTareas(IdsEjecutar,Plataforma5,Plataforma6),
-
-    % Se escalan las tareas del ciclo que sigan fallida y que su agente tenga supervisor
-    escalarColaTareas(IdsEjecutar,Plataforma6,PlataformaSalida).
-
-
 % Para RF14
 % Descripción: Se construye una lista de ids de tareas de una cola según un estado buscado.
 % Dom: Cola(lista de tareas) X EstadoBuscado(átomo)
 % Rec: ListaIds(lista)
-% Estrategia
+% Estrategia: Recursión de Cola.
+
 % Caso base
 listaIds([],_,[]).
 % Caso 2
@@ -1037,7 +627,7 @@ ejecutarColaTareas([Tarea | Resto],PlataformaAcumulada,PlataformaSalida):-
     ejecutarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
 
 % Descripción: Realiza el proceso de reflexión de una cola de tareas usando recursión de cola
-% Dom: Cola(lista de tareas) X PlataformaAcumulada(plataforma)
+% Dom: ListaIdslista de ints) X PlataformaAcumulada(plataforma)
 % Rec: PlataformaSalida(plataforma)
 % Estrategia: Recursión de cola.
 reflexionarColaTareas([],PlataformaSalida,PlataformaSalida).
@@ -1072,6 +662,462 @@ escalarColaTareas([IdTarea | Resto],PlataformaAcumulada,PlataformaSalida):-
         append(Historial2,[EventoNuevo],HistorialNuevo),
         PlataformaMedia = [Agentes2,Cola2,MaxCiclos2,Seed2,CicloActual2,HistorialNuevo] -> true ; PlataformaMedia = PlataformaAcumulada),
         escalarColaTareas(Resto,PlataformaMedia,PlataformaSalida).
+
+% Para RF16
+% Descripción: Se determina el resultado según si la tarea lo guardó como [] o como cualquier otro.
+% Dom: ResultadoTarea (término)
+% Rec: ResultadoSalida (término)
+% Estrategia: No aplica.
+
+% Caso 1 - La tarea no tiene resultado
+determinarTipoResultado([],ResultadoSalida):-
+    ResultadoSalida = "sin resultado".
+% Caso 2 - La tarea tiene resultado
+determinarTipoResultado(ResultadoTarea,ResultadoTarea):-
+    ResultadoTarea \= [].
+
+
+% Para RF17
+
+% Descripción: Calcula los tokens gastados por un agente y los suma a un acumulador
+% Dom: Agente(agente) X Acumulador(int)
+% Rec: AcumuladorNuevo(int)
+% Estrategia: No aplica.
+calcularTokensGastados(Agente,Acumulador,AcumuladorNuevo):-
+    agenteTokensActuales(Agente,TokensActuales),
+    agenteTokensIniciales(Agente,TokensIniciales),
+
+    TokensGastados is TokensIniciales - TokensActuales,
+    AcumuladorNuevo is Acumulador + TokensGastados.
+
+% Descripción: Convierte la lista de eventos del historial a un string
+% Dom: Historial(lista) X Acumulador(string)
+% Rec: StringFinal(string)
+% Estrategia: Recursión de cola
+% Caso Base
+historialString([],StringFinal,StringFinal).
+
+% Caso recursivo
+historialString([Evento | Resto],Acumulador,StringFinal):-
+    format(string(EventoString),"~w\n",[Evento]),
+    string_concat(Acumulador,EventoString,AcumuladorNuevo),
+    historialString(Resto,AcumuladorNuevo,StringFinal).
+
+% Descripción: Convierte la cola de tareas a un string.
+% Dom: Tareas(lista) X Acumulador(string)
+% Rec: StringFinal(string)
+% Estrategia: Recursión de cola.
+
+tareasString([],StringFinal,StringFinal).
+
+
+tareasString([Tarea | Resto],Acumulador,StringFinal):-
+    Tarea = [Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,Estado,Agente,Resultado],
+
+    format(string(EventoString),"-Tarea ~w | Descripcion: ~w | Rol: ~w | Herramienta: ~w | Datos: ~w | Complejidad: ~w | Prioridad: ~w | Estado: ~w | Agente: ~w | Resultado: ~w\n",[Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,Estado,Agente,Resultado]),
+
+    string_concat(Acumulador,EventoString,AcumuladorNuevo),
+    tareasString(Resto,AcumuladorNuevo,StringFinal).
+
+% Descripción: Convierte la lista de agentes a un string.
+% Dom: Agentes(lista) X Acumulador(string)
+% Rec: StringFinal(string)
+% Estrategia: Recursión de cola.
+
+agentesString([],StringFinal,StringFinal).
+
+agentesString([Agente | Resto],Acumulador,StringFinal):-
+    Agente = [Id,Nombre,Rol,_,TokensIniciales,TokensActuales,Ventana,Estado,Supervisor,Subordinados,Memoria],
+
+    format(string(EventoString),"-Agente ~w : ~w | Rol: ~w | Estado: ~w | TokensActuales Sobre Iniciales: ~w/~w | Ventana: ~w | Supervisor: ~w | Subordinados: ~w | Memoria: ~w\n",[Id,Nombre,Rol,Estado,TokensActuales,TokensIniciales,Ventana,Supervisor,Subordinados,Memoria]),
+
+    string_concat(Acumulador,EventoString,AcumuladorNuevo),
+    agentesString(Resto,AcumuladorNuevo,StringFinal).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+% Requisitos Funcionales (RF06-RF17)
+
+% RF06 Vinculación de agentes
+% Descripción: Relaciona la plataforma con otra en que el agente IdSupervisor supervisa al agente IdSubordinado. El vinculo existe en PlataformaSalida y en las plataformas que se obtienen de ella.
+% Dom: Plataforma(plataforma) X IdSupervisor(int) X IdSubordinado(int)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: No aplica.
+vincularAgentes(Plataforma,IdSupervisor,IdSubordinado,PlataformaSalida):-
+    plataformaAgentes(Plataforma,Agentes),
+
+    %Verificacion de condiciones
+    buscarAgente(IdSupervisor,Agentes,Supervisor),
+    buscarAgente(IdSubordinado,Agentes,Subordinado),
+
+    agenteRol(Supervisor,RolSupervisor),
+    RolSupervisor = orquestador,
+
+    agenteRol(Subordinado,RolSubordinado),
+    RolSubordinado \= orquestador,
+
+    agenteSupervisor(Subordinado, SupervisorAsignado),
+    SupervisorAsignado = [],
+
+    %Modificacion de subordinado y supervisor
+    Subordinado = [IdSub,NombreSub,RolSub,HerramientasSub,TokensInicialesSub,TokensActualesSub,VentanaSub,EstadoSub,[],SubordinadosSub,MemoriaSub],
+    NuevoSubordinado = [IdSub,NombreSub,RolSub,HerramientasSub,TokensInicialesSub,TokensActualesSub,VentanaSub,EstadoSub,IdSupervisor,SubordinadosSub,MemoriaSub],
+
+    Supervisor = [IdSup,NombreSup,RolSup,HerramientasSup,TokensInicialesSup,TokensActualesSup,VentanaSup,EstadoSup,SupervisorSup,SubordinadosSup,MemoriaSup],
+    append(SubordinadosSup,[IdSubordinado],NuevoSubordinadosSup),
+    NuevoSupervisor = [IdSup,NombreSup,RolSup,HerramientasSup,TokensInicialesSup,TokensActualesSup,VentanaSup,EstadoSup,SupervisorSup,NuevoSubordinadosSup,MemoriaSup],
+
+    %Modificacion de lista de agentes
+    reemplazarElemento(Subordinado,NuevoSubordinado,Agentes,AgentesNuevos),
+    reemplazarElemento(Supervisor,NuevoSupervisor,AgentesNuevos,AgentesFinales),
+
+    %Modificacion del historial
+    plataformaCicloActual(Plataforma,CicloActual),
+    format(string(EventoNuevo),"ciclo ~w: ~w supervisa a ~w",[CicloActual,NombreSup,NombreSub]),
+
+    %ModificarPlataforma
+    Plataforma = [_,TareasPlat,MaxCiclosPlat,SeedPlat,CicloActualPlat,HistorialPlat],
+    append(HistorialPlat,[EventoNuevo],NuevoHistorialPlat),
+    PlataformaSalida = [AgentesFinales,TareasPlat,MaxCiclosPlat,SeedPlat,CicloActualPlat,NuevoHistorialPlat].
+
+
+% RF07 Encolado de una tarea
+% Descripción: Relaciona la plataforma con otra cuya cola tiene además la tarea. La tarea queda después de las que tienen un número de prioridad menor o igual al suyo y antes de la primera con un número mayor.
+% Dom: Plataforma(plataforma) X Tarea(tarea)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión natural(En insertarPorPrioidad/3).
+
+
+% Nota para informe, como se comentó para la forma de encolar las tareas en el constructor de la plataforma se tenian las posibilidades de hacerlo con el uso del rf07 o con pares ordenados, en este caso se decidió hacerlo mediante pares ordenados, dado que se diseñó primero el constructor de la plataforma, aunque igualmente se diseñó el RF07, que será usado en los proximos RF.
+
+encolarTarea(Plataforma,Tarea,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    tareaId(Tarea,Id),
+    % Verificacion de que no exista una tarea con el mismo id en la cola de tareas
+    \+ member([Id | _ ],ColaActual),
+    
+    % Se inserta la tarea en la cola de tareas y se modifica la plataforma
+    insertarPorPrioridad(Tarea,ColaActual,ColaNueva),
+    PlataformaSalida = [Agentes,ColaNueva,MaxCiclos,Seed,CicloActual,Historial].
+
+
+% RF08 Agentes por el rol
+% Descripción: Relaciona la plataforma y un rol con sus candidatos: primero los agentes disponibles del rol y después los genéricos disponibles, cada grupo en el orden la plataforma. Para el rol generico, solo los genéricos, una vez cada uno.
+% Dom: Plataforma(plataforma) X Rol(átomo de roles)
+% Rec: Agentes(lista de agentes)
+% Estrategia: Predicados de orden superior(include/3).
+
+% Caso rol generico
+agentesPorRol(Plataforma,generico,Agentes):-
+    plataformaAgentes(Plataforma,AgentesActuales),
+    include(delRol(generico),AgentesActuales,Agentes).
+
+% Caso rol especifico
+agentesPorRol(Plataforma,Rol,Agentes):-
+    plataformaAgentes(Plataforma,AgentesActuales),
+    Rol \= generico,
+    % Se filtran los agentes segun el rol especifico y los genericos
+    include(delRol(Rol),AgentesActuales,AgentesRol),
+    include(delRol(generico),AgentesActuales,AgentesGenericos),
+
+    % Se unen ambas listas de agentes filtrados
+    append(AgentesRol,AgentesGenericos,Agentes).
+
+
+% RF09 Planificación de una tarea
+% Descripción: Relaciona la plataforma con otra en que la tarea idTarea ya no está y la cola tiene Partes subtareas. 
+% Dom: Plataforma(plataforma) X idTarea(int) X Partes(int)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión natural(En crearSubTareas/6 y encolarSubTareas/3).
+planificarTarea(Plataforma,IdTarea,Partes,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
+    tareaEstado(Tarea,pendiente),
+    Partes >= 2,
+    tareaComplejidad(Tarea,Complejidad),
+    Complejidad >= Partes,
+
+    % Se elimina la tarea original de la cola
+    eliminarTarea(IdTarea,ColaActual,ColaSinTarea),
+
+    % Calculo de cociente y resto 
+    Cociente is Complejidad // Partes,
+    Resto is Complejidad mod Partes,
+
+    % Creación de subtareas
+    crearSubTareas(Tarea,Partes,Cociente,Resto,1,ListaSubTareas),
+
+    % Se encolan las nuevas subtareas
+    Plataforma2 = [Agentes,ColaSinTarea,MaxCiclos,Seed,CicloActual,Historial],
+    encolarSubTareas(Plataforma2,ListaSubTareas,Plataforma3),
+
+    Plataforma3 = [AgentesFinales,ColaFinal,MaxCiclosFinal,SeedFinal,CicloActualFinal,Historial2],
+    format(string(EventoNuevo), "ciclo ~w: tarea ~w planificada en ~w subtareas",[CicloActualFinal,IdTarea,Partes]),
+    append(Historial2,[EventoNuevo],HistorialFinal),
+
+    PlataformaSalida = [AgentesFinales,ColaFinal,MaxCiclosFinal,SeedFinal,CicloActualFinal,HistorialFinal].
+
+
+
+% RF10 Asignación de una tarea
+% Descripción: Relaciona la plataforma con otra en que la tarea idTarea está asignada al agente que la plataforma elige con una regla fija. 
+% Dom: Plataforma(plataforma) X idTarea(int)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Predicados de orden superior (include/3 y predsort/3).
+asignarTarea(Plataforma,IdTarea,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
+    esTareaValida(Tarea,ColaActual),
+    
+    tareaHerramienta(Tarea,HerramientaRequerida),
+    tareaRol(Tarea,RolRequerido),
+
+    % Candidatos 
+    agentesPorRol(Plataforma,RolRequerido,Candidatos),
+
+    % Se filtran los candidatos 
+    include(tieneHerramientas(HerramientaRequerida),Candidatos,CandidatosFiltrados),
+
+    % Se verifica que hayan candidatos aptos
+    CandidatosFiltrados \= [],
+
+    % Se priorizan los candidatos del rol exacto sobre los genéricos
+    elegirGrupoCandidatos(RolRequerido,CandidatosFiltrados,GrupoCandidatos),
+
+    % Se elige al candidato final en base al criterio de mayor cantidad de tokens actuales y menor Id
+    predsort(elegirCandidato,GrupoCandidatos,CandidatosFinales),
+    CandidatosFinales = [AgenteElegido | _ ],
+
+    % Se actualiza el agente y la tarea
+    Tarea = [Id,DescripcionTarea,RolRequerido,HerramientaRequerida,DatosTarea,ComplejidadTarea,PrioridadTarea,_,_,ResultadoTarea],
+    agenteId(AgenteElegido,IdAgenteElegido),
+    TareaNueva = [Id,DescripcionTarea,RolRequerido,HerramientaRequerida,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAgenteElegido,ResultadoTarea],
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+
+    AgenteElegido = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,_,SupervisorAgente,SubordinadosAgente,MemoriaAgente],
+    AgenteNuevo = [IdAgente,NombreAgente,RolAgente,HerramientaAgente,TokensInicialesAgente,TokensActualesAgente,VentanaAgente,ocupado,SupervisorAgente,SubordinadosAgente,MemoriaAgente],
+    reemplazarElemento(AgenteElegido,AgenteNuevo,Agentes,AgentesNuevos),
+
+    % Se actualiza el historial
+    format(string(NuevoEvento), "ciclo ~w: tarea ~w asignada a ~w",[CicloActual,IdTarea,NombreAgente]),
+    append(Historial,[NuevoEvento],HistorialNuevo),
+
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+% RF11 Ejecución de una tarea
+% Descripción: Relaciona la plataforma con otra en que la tarea asignada IdTarea quedó completada o fallida
+% Dom: Plataforma(plataforma) X IdTarea(int)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión natural(En recorte de memoria).
+
+ejecutarTarea(Plataforma,IdTarea,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+
+    % Se verifica si la tarea existe o si está asignada
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
+    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdAsignado,_],
+
+    buscarAgente(IdAsignado,Agentes,Asignado),
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,Memoria],
+
+    % Se elige la herramienta
+    elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
+
+    % Se calcula el costo
+    length(Memoria,LargoMemoria),
+    herramientaCosto(HerramientaElegida,CostoHerramienta),
+
+    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria,
+
+    determinarResultado(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,Resultado),
+
+    Resultado = [EstadoNuevoTarea,ResultadoNuevo,TokensNuevos,EstadoNuevoAgente,MemoriaNueva,EventoNuevo],
+
+    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,EstadoNuevoTarea,IdAsignado,ResultadoNuevo],
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+    
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensNuevos,VentanaAsignado,EstadoNuevoAgente,SupervisorAsignado,SubordinadosAsignado,MemoriaNueva],
+    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,AgentesNuevos),
+
+    append(Historial,[EventoNuevo],HistorialNuevo),
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+
+
+
+
+
+% RF12 Reflexión sobre una tarea
+% Descripción: Relaciona la plataforma con otra en que el agente de la tarea IdTarea, fallida por calidad, la reintentó y pagó de nuevo
+% Dom: Plataforma(plataforma) X IdTarea(int)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión natural(En recorte de memoria)
+
+reflexionarTarea(Plataforma,IdTarea,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+
+    % Se verifica si la tarea existe o si está asignada
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
+    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,fallida,IdAsignado,"resultado insatisfactorio"],
+
+    buscarAgente(IdAsignado,Agentes,Asignado),
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensActuales,VentanaAsignado,disponible,SupervisorAsignado,SubordinadosAsignado,Memoria],
+    
+    % Se calcula el costo
+    elegirHerramienta(HerramientasAsignado,HerramientaTarea,RolAsignado,HerramientaElegida),
+
+    length(Memoria,LargoMemoria),
+    herramientaCosto(HerramientaElegida,CostoHerramienta),
+
+    Costo is CostoHerramienta + ComplejidadTarea + LargoMemoria,
+
+    TokensActuales >= Costo,
+
+    
+    determinarReflexion(Plataforma,Tarea,Asignado,HerramientaElegida,Costo,Resultado),
+
+    Resultado = [EstadoNuevoTarea,ResultadoNuevo,TokensNuevos,EstadoNuevoAgente,MemoriaNueva,EventoNuevo],
+
+    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,EstadoNuevoTarea,IdAsignado,ResultadoNuevo],
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+    
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,TokensNuevos,VentanaAsignado,EstadoNuevoAgente,SupervisorAsignado,SubordinadosAsignado,MemoriaNueva],
+    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,AgentesNuevos),
+
+    append(Historial,[EventoNuevo],HistorialNuevo),
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+
+
+
+
+
+
+
+% RF13 Delegación de una tarea
+% Descripción: Relaciona la plataforma con otra en que el agente asignado a la tarea IdTarea la entregó al agente IdSubordinado, su subordinado directo.
+% Dom: Plataforma(plataforma) x IdTarea(int) X IdSubordinado(int)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: No aplica.
+delegarTarea(Plataforma,IdTarea,IdSubordinado,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Verificación de condiciones
+
+    % Se verifica si la tarea existe o si está asignada
+    buscarTareaEnCola(IdTarea,ColaActual,Tarea),
+    tareaEstado(Tarea,asignada),
+    tareaAgente(Tarea,IdAsignado),
+
+    % Se verifica si IdSubordinado es subordinado directo del agente asignado
+    buscarAgente(IdAsignado,Agentes,Asignado),
+    buscarAgente(IdSubordinado,Agentes,Subordinado),
+
+    agenteSubordinados(Asignado,ListaSubordinados),
+    member(IdSubordinado,ListaSubordinados),
+
+    % Se verifica que el que delega tenga tokens suficientes para el costo de delegacion
+    agenteTokensActuales(Asignado,TokensActuales),
+    costoDelegacion(Costo),
+    TokensActuales >= Costo,
+
+    % Se verifica que el subordinado esté disponible y tenga una herramienta utilizable
+    agenteEstado(Subordinado,disponible),
+    agenteTokensActuales(Subordinado,TokensSubordinado),
+    TokensSubordinado > 0,
+
+    tareaHerramienta(Tarea,HerramientaBuscada),
+    tieneHerramientas(HerramientaBuscada,Subordinado),
+
+    NuevosTokensActuales is TokensActuales - Costo,
+
+    % Actualizamos la tarea, el agente asignado y el subordinado
+    Tarea = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,_,ResultadoTarea],
+    TareaNueva = [IdTarea,DescripcionTarea,RolTarea,HerramientaTarea,DatosTarea,ComplejidadTarea,PrioridadTarea,asignada,IdSubordinado,ResultadoTarea],
+
+    Asignado = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,_,VentanaAsignado,_,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
+    determinarEstado(NuevosTokensActuales,NuevoEstado),
+    AsignadoNuevo = [IdAsignado,NombreAsignado,RolAsignado,HerramientasAsignado,TokensInicialesAsignado,NuevosTokensActuales,VentanaAsignado,NuevoEstado,SupervisorAsignado,SubordinadosAsignado,MemoriaAsignado],
+    
+
+
+    Subordinado = [IdSubordinado,NombreSubordinado,RolSubordinado,HerramientasSubordinado,TokensIniciales,TokensSubordinado,VentanaSubordinado,_,SupervisorSubordinado,Subordinados2,MemoriaSubordinados],  
+    SubordinadoNuevo = [IdSubordinado,NombreSubordinado,RolSubordinado,HerramientasSubordinado,TokensIniciales,TokensSubordinado,VentanaSubordinado,ocupado,SupervisorSubordinado,Subordinados2,MemoriaSubordinados],
+    
+    reemplazarElemento(Tarea,TareaNueva,ColaActual,ColaNueva),
+    reemplazarElemento(Asignado,AsignadoNuevo,Agentes,Agentes2),
+    reemplazarElemento(Subordinado,SubordinadoNuevo,Agentes2,AgentesNuevos),
+
+    % Se actualiza el historial
+    format(string(NuevoEvento), "ciclo ~w: tarea ~w delegada de ~w a ~w",[CicloActual,IdTarea,NombreAsignado,NombreSubordinado]),
+    append(Historial,[NuevoEvento],HistorialNuevo),
+
+    PlataformaSalida = [AgentesNuevos,ColaNueva,MaxCiclos,Seed,CicloActual,HistorialNuevo].
+
+
+
+
+
+
+
+
+% RF14: Ejecución de un ciclo
+% Descripción: Relaciona la plataforma con la que resulta de un ciclo. Falla si el ciclo actual ya es igual al máximo.
+% Dom: Plataforma(plataforma)
+% Rec: PlataformaSalida(plataforma)
+% Estrategia: Recursión de cola(En forma de recorrer las tareas de cada paso)
+ejecutarCiclo(Plataforma,PlataformaSalida):-
+    Plataforma = [Agentes,ColaActual,MaxCiclos,Seed,CicloActual,Historial],
+    
+    % Se verifican las condiciones
+    CicloActual < MaxCiclos,
+    NuevoCiclo is CicloActual + 1,
+
+    Plataforma2 = [Agentes,ColaActual,MaxCiclos,Seed,NuevoCiclo,Historial],
+
+    % Se planifican las tareas pendientes 
+    listaIds(ColaActual,pendiente,IdsPlanificar),
+    planificarColaTareas(IdsPlanificar,Plataforma2,Plataforma3),
+
+    % Se asignan las tareas pendientes
+    Plataforma3 = [_,Cola3 | _ ],
+    listaIds(Cola3,pendiente,IdsAsignar),
+    asignarColaTareas(IdsAsignar,Plataforma3,Plataforma4),
+
+    % Se ejecutan las tareas en orden de cola
+    Plataforma4 = [_,Cola4 | _ ],
+    listaIds(Cola4,asignada,IdsEjecutar),
+    ejecutarColaTareas(IdsEjecutar,Plataforma4,Plataforma5),
+
+    % Se reflexionan las tareas que fallaron con "resultado insatisfactorio"
+    reflexionarColaTareas(IdsEjecutar,Plataforma5,Plataforma6),
+
+    % Se escalan las tareas del ciclo que sigan fallida y que su agente tenga supervisor
+    escalarColaTareas(IdsEjecutar,Plataforma6,PlataformaSalida).
+
 
 
 
@@ -1117,7 +1163,7 @@ ejecutarPlataforma(Plataforma,PlataformaSalida):-
 % Descripción: Relaciona cada tarea de la cola con su id, estado y resultado.
 % Dom: Plataforma(plataforma) X IdTarea(int,ligado o sin ligar)
 % Rec: Estado(átomo de estadosTarea) X Resultado(término)
-% Estrategia: Backtraching sin predicados de orden superior.
+% Estrategia: Backtracking sin predicados de orden superior.
 consultarTarea(Plataforma,IdTarea,Estado,ResultadoSalida):-
     plataformaTareas(Plataforma,Cola),
     member(Tarea,Cola),
@@ -1126,25 +1172,12 @@ consultarTarea(Plataforma,IdTarea,Estado,ResultadoSalida):-
 
 
 
-% Para RF16
-% Descripción: Se determina el resultado según si la tarea lo guardó como [] o como cualquier otro.
-% Dom: ResultadoTarea (término)
-% Rec: ResultadoSalida (término)
-% Estrategia: No aplica.
-
-% Caso 1 - La tarea no tiene resultado
-determinarTipoResultado([],ResultadoSalida):-
-    ResultadoSalida = "sin resultado".
-% Caso 2 - La tarea tiene resultado
-determinarTipoResultado(ResultadoTarea,ResultadoTarea):-
-    ResultadoTarea \= [].
-
 
 % RF17 Representación como string
 % Descripción: Relaciona la plataforma con un string de varias líneas que la muestra.
 % Dom: Plataforma(plataforma)
 % Rec: String(string)
-% Estrategia: No aplica.
+% Estrategia: Predicados de orden superior y recursión de cola.
 imprimirPlataforma(Plataforma,StringFinal):-
     Plataforma = [Agentes,ColaActual,MaxCiclos,_,CicloActual,Historial],
     
