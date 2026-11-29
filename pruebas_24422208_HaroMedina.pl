@@ -150,7 +150,12 @@ scriptBase :-
 %% 17. Sus propios ejemplos (RNF10)
 % Agregue aquí sus herramientas y datos. Reemplace el hecho ejemplosPropios. por una
 % sola regla ejemplosPropios :- ... con al menos 3 ejemplos por RF, de RF02 a RF17.
-ejemplosPropios.
+ejemplosPropios:-
+    %Herramientas
+    %Tareas
+    %Agentes
+    %plataformas
+    %Pendiente
 
 
 %% 18. Ejecución del script
