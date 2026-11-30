@@ -149,10 +149,40 @@ scriptBase :-
 
 %% 17. Sus propios ejemplos (RNF10)
 % Agregue aquí sus herramientas y datos. Reemplace el hecho ejemplosPropios. por una
+multiplicar([X | _ ],Resultado):- 
+    Resultado is X * 100.
+restar([A,B | _ ],Resultado):-
+    Resultado is A - B.
+promediar(Lista,Promedio):-
+    sum_list(Lista,Suma),
+    length(Lista,N),
+    N > 0,
+    Promedio is Suma/N.
+dividir([A,B | _ ],Resultado):-
+    B =\= 0,
+    Resultado is A // B.
+potencia([Base,Exp | _ ],Resultado):-
+    Resultado is Base**Exp.
+maximo([Lista,Max]):-
+    max_list(Lista,Max).
+
 % sola regla ejemplosPropios :- ... con al menos 3 ejemplos por RF, de RF02 a RF17.
 ejemplosPropios:-
+    
     %Herramientas
+    herramienta("multiplicar",analista,4,multiplicar,H1),
+    herramienta("restar",analista,5,restar,H2),
+    herramienta("promediar",ejecutor,6,promediar,H3),
+    herramienta("dividir",ejecutor,3,dividir,H4),
+    herramienta("potencia",orquestador,4,potencia,H5),
+    herramienta("maximo",generico,2,maximo,H6),
+
     %Tareas
+    tarea(7,"calcular numero total de palabras",analista,"multiplicar",resultado(9),5,1,T7),
+    tarea(8,"restar cantidad de palabras",analista,"restar",[1500,350],15,3,T8),
+    tarea(9,"promediar cantidad de letras",ejecutor,"promediar",[5,4,6,9,6],10,2,T9).
+
+
     %Agentes
     %plataformas
     %Pendiente
