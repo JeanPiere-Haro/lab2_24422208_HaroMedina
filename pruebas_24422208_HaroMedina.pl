@@ -291,6 +291,7 @@ ejemplosPropios:-
 
 
     % RF17 - Imprimir plataforma
+    % Resultados esperados:  
     writeln("==== MI PLATAFORMA ===="),nl,
     writeln("==== ESTADO INICIAL ===="),
     imprimirPlataforma(MiPlat1,StrIni),
