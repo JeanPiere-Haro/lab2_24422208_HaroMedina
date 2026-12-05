@@ -291,9 +291,7 @@ ejemplosPropios:-
 
 
     % RF17 - Imprimir plataforma
-    % Resultados esperados: 
 	% Nota para informe, se tuvieron que hacer muchas correcciones al momento de hacer mis ejemplos propios.
-    % Notas para informe, pendientes por agregar.
 
     writeln("==== MI PLATAFORMA ===="),nl,
     writeln("==== ESTADO INICIAL ===="),
