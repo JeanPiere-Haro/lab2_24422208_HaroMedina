@@ -292,6 +292,8 @@ ejemplosPropios:-
 
     % RF17 - Imprimir plataforma
 	% Nota para informe, se tuvieron que hacer muchas correcciones al momento de hacer mis ejemplos propios.
+    % Nota para informe, se re adaptaron algunos ejemplos propios del laboratorio de scheme para este laboratorio
+
 
     writeln("==== MI PLATAFORMA ===="),nl,
     writeln("==== ESTADO INICIAL ===="),
