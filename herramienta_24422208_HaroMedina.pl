@@ -9,6 +9,8 @@
 % Dom: Nombre(string) X Rol(átomo de roles) X Costo(int mayor que 0) X Predicado(átomo,nombre de un predicado de aridad 2)
 % Rec: Herramienta (herramienta)
 % Estrategia: No aplica
+
+% Verificación de datos: Pendiente(En todos los tda)
 herramienta(Nombre,Rol,Costo,Predicado,[Nombre,Rol,Costo,Predicado]).
 
 % SELECTORES
@@ -48,3 +50,4 @@ esHerramienta([Nombre,Rol,Costo,Predicado]):-
     atom(Rol),
     integer(Costo),
     atom(Predicado).
+
