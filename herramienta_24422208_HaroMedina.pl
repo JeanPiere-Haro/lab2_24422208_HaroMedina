@@ -10,8 +10,12 @@
 % Rec: Herramienta (herramienta)
 % Estrategia: No aplica
 
-% Verificación de datos: Pendiente(En todos los tda)
-herramienta(Nombre,Rol,Costo,Predicado,[Nombre,Rol,Costo,Predicado]).
+
+herramienta(Nombre,Rol,Costo,Predicado,Herramienta):-
+    Herramienta = [Nombre,Rol,Costo,Predicado],
+    
+    %Validacion de los parametros
+    esHerramienta(Herramienta).
 
 % SELECTORES
 
@@ -47,7 +51,9 @@ herramientaPredicado([_, _, _, Predicado], Predicado).
 % Estrategia: No aplica.
 esHerramienta([Nombre,Rol,Costo,Predicado]):-
     string(Nombre),
+    Nombre \= "",
     atom(Rol),
     integer(Costo),
+    Costo > 0,
     atom(Predicado).
 
