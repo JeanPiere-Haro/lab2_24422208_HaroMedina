@@ -10,7 +10,9 @@
 % Dom: Id(int mayor que 0) X Descripcion(string) X Rol(átomo de roles) X Herramienta(string) X Datos(término) X Complejidad(int mayor que 0) X Prioridad(int entre 1 y 5)
 % Rec: Tarea(tarea)
 % Estrategia: No aplica
-tarea(Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,[Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,pendiente, [], []]).
+tarea(Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,Tarea):-
+    Tarea = [Id,Descripcion,Rol,Herramienta,Datos,Complejidad,Prioridad,pendiente,[],[]],
+    esTarea(Tarea).
 
 
 %SELECTORES

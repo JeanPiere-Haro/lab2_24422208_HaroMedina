@@ -4,7 +4,7 @@
     agenteMemoria/2,esAgente/1
     ]).
 
-
+:-use_module(herramienta_24422208_HaroMedina).
 
 
 %TDA Agente
@@ -14,11 +14,17 @@
 % Estrategia: No aplica
 
 %Caso estado agotado
-agente(Id,Nombre,Rol,Herramientas,0,Ventana,[Id,Nombre,Rol,Herramientas,0,0,Ventana,agotado,[],[],[]]).
+agente(Id,Nombre,Rol,Herramientas,0,Ventana,Agente):-
+    Agente = [Id,Nombre,Rol,Herramienas,0,0,Ventana,agotado,[],[],[]],
+    esAgente(Agente).
+
 
 %Caso estado disponible
-agente(Id,Nombre,Rol,Herramientas,Tokens,Ventana,[Id,Nombre,Rol,Herramientas,Tokens,Tokens,Ventana,disponible,[],[],[]]):-
-    Tokens > 0.
+agente(Id,Nombre,Rol,Herramientas,Tokens,Ventana,Agente):-
+    Tokens > 0,
+    Agente = [Id,Nombre,Rol,Herramientas,Tokens,Tokens,Ventana,disponible,[],[],[]],
+    esAgente(Agente).
+
 
 %SELECTORES 
 
