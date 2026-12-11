@@ -48,10 +48,14 @@ calidad(Seed, IdTarea, Ciclo, Intento, Q) :-
 % Rec: Plataforma(plataforma)
 % Estrategia: No aplica
 
-plataforma(Agentes,Tareas,MaxCiclos,Seed,[Agentes,TareasOrdenadas,MaxCiclos,Seed,0,[]]):-
+plataforma(Agentes,Tareas,MaxCiclos,Seed,Plataforma):-
     paresPrioridad(Tareas,Pares),
     keysort(Pares,ParesOrdenados),
-    extraerTareas(ParesOrdenados,TareasOrdenadas).
+    extraerTareas(ParesOrdenados,TareasOrdenadas),
+    Plataforma = [Agentes,TareasOrdenadas,MaxCiclos,Seed,0,[]],
+    
+    % Validacion de parametros
+    esPlataforma(Plataforma).
 
 
 %SELECTORES
