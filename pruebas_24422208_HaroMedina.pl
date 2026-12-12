@@ -293,7 +293,7 @@ ejemplosPropios:-
     % RF17 - Imprimir plataforma
 	% Nota para informe, se tuvieron que hacer muchas correcciones al momento de hacer mis ejemplos propios.
     % Nota para informe, se re adaptaron algunos ejemplos propios del laboratorio de scheme para este laboratorio
-
+    % Nota para informe, se añadió validación de parametros a los TDA'S
 
     writeln("==== MI PLATAFORMA ===="),nl,
     writeln("==== ESTADO INICIAL ===="),

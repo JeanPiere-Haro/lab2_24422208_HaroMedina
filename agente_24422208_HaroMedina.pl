@@ -16,6 +16,7 @@
 %Caso estado agotado
 agente(Id,Nombre,Rol,Herramientas,0,Ventana,Agente):-
     Agente = [Id,Nombre,Rol,Herramienas,0,0,Ventana,agotado,[],[],[]],
+    % Validación de parámetros
     esAgente(Agente).
 
 
